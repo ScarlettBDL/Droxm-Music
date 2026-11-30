@@ -14,3 +14,6 @@ jobs:
         with:
           name: droxm-music-release
           path: app/build/outputs/apk/release/app-release.apk
+      - name: Chequeo temporal de la busqueda
+        if: always()
+        run: python3 ci/check_search.py

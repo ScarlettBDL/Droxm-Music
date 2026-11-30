@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.droxm.musica.ui
 
 import android.Manifest
@@ -11,11 +9,15 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -23,17 +25,31 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.droxm.musica.MusicViewModel
+import com.droxm.musica.data.Song
 
-private enum class Tab(val label: String) { SONGS("Canciones"), FAVORITES("Favoritos") }
+private enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Inicio", Icons.Rounded.Home),
+    EXPLORE("Explorar", Icons.Rounded.GridView),
+    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic),
+    SEARCH("Buscar", Icons.Rounded.Search),
+}
 
 @Composable
 fun MusicApp(vm: MusicViewModel) {
@@ -62,59 +78,56 @@ fun MusicApp(vm: MusicViewModel) {
 
     val library by vm.library.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(Tab.SONGS) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val queue by vm.queue.collectAsStateWithLifecycle()
+    val search by vm.search.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var playingFrom by rememberSaveable { mutableStateOf("") }
 
-    // Fuera de la lista para no perder el scroll al abrir el reproductor.
-    val listState = rememberLazyListState()
+    // Acá arriba para no perder el scroll al cambiar de pantalla.
+    val homeList = rememberLazyListState()
+    val exploreList = rememberLazyListState()
+    val libraryList = rememberLazyListState()
+    val searchList = rememberLazyListState()
 
     val current = remember(player.currentId, library.songs) {
         library.songs.firstOrNull { it.id == player.currentId }
     }
-    val visible = remember(library.songs, library.favorites, tab, query) {
-        val needle = query.trim()
-        library.songs.filter {
-            (tab == Tab.SONGS || it.id in library.favorites) &&
-                (needle.isEmpty() || it.title.contains(needle, true) ||
-                    it.artist.contains(needle, true) || it.album.contains(needle, true))
-        }
+    val focus = LocalFocusManager.current
+    val open: (String) -> Unit = {
+        detail = it
+        expanded = false
+        focus.clearFocus()
+    }
+    val actions = SongActions(
+        toggleFavorite = { vm.toggleFavorite(it.id) },
+        playNext = vm::playNext,
+        openArtist = { open(Detail.artist(it)) },
+        openAlbum = { open(Detail.album(it)) },
+    )
+    val play: (List<Song>, Int, String) -> Unit = { songs, index, from ->
+        playingFrom = from
+        focus.clearFocus()
+        vm.play(songs, index)
     }
 
-    if (expanded && current != null) {
-        BackHandler { expanded = false }
-        NowPlaying(current, player, current.id in library.favorites, vm) { expanded = false }
-        return
+    BackHandler(enabled = !expanded && (detail != null || tab != Tab.HOME)) {
+        if (detail != null) detail = null else tab = Tab.HOME
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text("Tu música", fontWeight = FontWeight.Bold) })
-        },
-        bottomBar = {
-            Column {
-                if (current != null) MiniPlayer(current, player, vm) { expanded = true }
-                NavigationBar {
-                    Tab.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = {
-                                Icon(
-                                    if (item == Tab.SONGS) Icons.Rounded.LibraryMusic else Icons.Rounded.Favorite,
-                                    null,
-                                )
-                            },
-                            label = { Text(item.label) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (!granted) {
-                Message("Necesito permiso para leer la música de tu celular.") {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // La lista pasa por debajo de las barras flotantes; su alto se usa como margen.
+        var barsHeight by remember { mutableIntStateOf(0) }
+        val barsPadding = with(LocalDensity.current) { barsHeight.toDp() }
+        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val padding = PaddingValues(bottom = barsPadding + 8.dp)
+
+        Box(Modifier.fillMaxSize().padding(top = statusBar)) {
+            val openDetail = detail
+            // La búsqueda online funciona aunque no haya permiso para leer música.
+            if (!granted && tab != Tab.SEARCH) {
+                Message("Necesito permiso para leer la música de tu celular.", Modifier.align(Alignment.Center)) {
                     Button(onClick = requestPermissions) { Text("Dar permiso") }
                     // Si Android ya no muestra el diálogo, queda activarlo desde Ajustes.
                     TextButton(onClick = {
@@ -126,60 +139,111 @@ fun MusicApp(vm: MusicViewModel) {
                         )
                     }) { Text("Abrir ajustes") }
                 }
-                return@Column
+            } else if (openDetail != null) {
+                val songs = Detail.songs(openDetail, library.songs, library.favorites)
+                DetailScreen(
+                    Detail.title(openDetail, songs), songs, library.favorites, player.currentId,
+                    padding, actions, onBack = { detail = null }, onPlay = play,
+                )
+            } else if (tab != Tab.SEARCH && library.loading && library.songs.isEmpty()) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            } else {
+                when (tab) {
+                    Tab.HOME ->
+                        if (library.songs.isEmpty()) {
+                            Message("No encontré música en el celular.", Modifier.align(Alignment.Center)) {
+                                Button(vm::loadLibrary) { Text("Volver a escanear") }
+                            }
+                        } else {
+                            HomeScreen(
+                                library.songs, library.history, library.favorites, player.currentId,
+                                homeList, padding, actions, play, vm::loadLibrary,
+                            )
+                        }
+                    Tab.EXPLORE -> ExploreScreen(library.songs, exploreList, padding, open)
+                    Tab.LIBRARY -> LibraryScreen(library.songs, library.favorites, libraryList, padding, open)
+                    Tab.SEARCH -> SearchScreen(
+                        search, library.songs, library.favorites, player.currentId, searchList,
+                        padding, actions, vm::setSearchQuery, vm::retrySearch, play,
+                    )
+                }
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Buscar canción, artista o álbum") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Borrar búsqueda") }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-            )
             library.error?.let {
                 Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             }
-            when {
-                library.loading && library.songs.isEmpty() ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                visible.isEmpty() -> Message(
-                    when {
-                        query.isNotBlank() -> "No hay resultados."
-                        tab == Tab.FAVORITES -> "Todavía no tenés favoritos. Tocá el corazón en una canción."
-                        else -> "No encontré música en el celular."
-                    }
+        }
+
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { barsHeight = it.height }
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (current != null) MiniPlayer(current, player, vm) {
+                focus.clearFocus()
+                expanded = true
+            }
+            BottomBar(tab) {
+                tab = it
+                detail = null
+                focus.clearFocus()
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded && current != null,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            // Se recuerda el último tema para que la animación de salida tenga qué dibujar.
+            var shown by remember { mutableStateOf(current) }
+            if (current != null) shown = current
+            shown?.let { song ->
+                BackHandler(enabled = expanded) { expanded = false }
+                NowPlaying(
+                    song = song,
+                    state = player,
+                    queue = queue,
+                    library = library.songs,
+                    from = playingFrom.ifEmpty { song.album },
+                    isFavorite = song.id in library.favorites,
+                    actions = actions,
+                    vm = vm,
+                    onClose = { expanded = false },
                 )
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                    itemsIndexed(visible, key = { _, song -> song.id }) { index, song ->
-                        SongRow(
-                            song = song,
-                            isCurrent = song.id == player.currentId,
-                            isFavorite = song.id in library.favorites,
-                            onClick = { vm.play(visible, index) },
-                            onFavorite = { vm.toggleFavorite(song.id) },
-                        )
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun Message(text: String, actions: @Composable ColumnScope.() -> Unit = {}) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(GlassColor)
+            .border(1.dp, GlassBorder, CircleShape)
+            .padding(5.dp),
     ) {
-        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
-        actions()
+        Tab.entries.forEach { tab ->
+            val active = tab == selected
+            val color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (active) Color(0x1FFFFFFF) else Color.Transparent)
+                    .selectable(active, role = Role.Tab) { onSelect(tab) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(tab.icon, null, tint = color)
+                Text(tab.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
     }
 }
