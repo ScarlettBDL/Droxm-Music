@@ -26,15 +26,25 @@ PY
   [ -n "$xy" ] && adb shell input tap $xy || echo "NOTFOUND $1"
   sleep 4
 }
-shot() { adb exec-out screencap -p > shots/$1.png; }
+shot() { # además de la captura, imprime en el log qué hay en pantalla y dónde
+  adb exec-out screencap -p > shots/$1.png
+  rm -f /tmp/ui.xml; adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml /tmp/ui.xml
+  python3 - "$1" <<'PY'
+import sys, xml.etree.ElementTree as E
+for n in E.parse('/tmp/ui.xml').iter('node'):
+    label = n.get('text') or n.get('content-desc')
+    if label: print('UI', sys.argv[1], n.get('package').split('.')[-1], repr(label), n.get('bounds'))
+PY
+}
 shot 1-inicio
 tap "Neon Nights"; shot 2-miniplayer
 tap "Pausar"; tap "Reproducir"
-adb shell input tap 400 $(( $(adb shell wm size | grep -o '[0-9]*$') - 340 )); sleep 5; shot 3-player
+shot 2b-antes; adb shell input tap 450 1872; sleep 5; shot 3-player
 tap "Cola de reproducción"; shot 4-cola
 adb shell input keyevent 4; sleep 3
 adb shell input keyevent 4; sleep 3
 tap "Explorar"; shot 5-explorar
 tap "Biblioteca"; shot 6-biblioteca
 tap "Buscar"; tap "Canciones, artistas o álbumes"; adb shell input text "beach%sbunny"; sleep 10; adb shell input keyevent 4; sleep 3; shot 7-busqueda
-adb logcat -d | grep -A30 "FATAL EXCEPTION" > shots/crash.txt || true
+adb logcat -d | grep -A30 "FATAL EXCEPTION" | sed "s/^/CRASH /"
+echo FIN
