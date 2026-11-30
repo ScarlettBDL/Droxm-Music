@@ -55,7 +55,7 @@ fun SearchScreen(
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
-            Spacer(Modifier.height(72.dp))
+            Spacer(Modifier.height(8.dp))
             ScreenTitle("Buscar")
             TextField(
                 value = state.query,

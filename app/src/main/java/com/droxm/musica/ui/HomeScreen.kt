@@ -1,6 +1,11 @@
 package com.droxm.musica.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,6 +42,8 @@ fun HomeScreen(
     actions: SongActions,
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
     onRefresh: () -> Unit,
+    accountName: String?,
+    onAccount: () -> Unit,
 ) {
     val byId = remember(songs) { songs.associateBy { it.id } }
     // Sin historial todavía, se muestran los últimos agregados.
@@ -63,6 +70,16 @@ fun HomeScreen(
             Column {
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
                     IconButton(onRefresh) { Icon(Icons.Rounded.Refresh, "Volver a escanear") }
+                    IconButton(onAccount) {
+                        if (accountName.isNullOrEmpty()) {
+                            Icon(Icons.Rounded.AccountCircle, "Iniciar sesión")
+                        } else {
+                            Box(
+                                Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF00695C)),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(accountName.take(1).uppercase()) }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
                 ScreenTitle("Escuchar ahora")

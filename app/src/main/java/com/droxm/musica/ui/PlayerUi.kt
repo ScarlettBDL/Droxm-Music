@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.droxm.musica.ui
 
 import android.content.ActivityNotFoundException
@@ -8,6 +6,12 @@ import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +21,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -103,7 +106,9 @@ fun NowPlaying(
 ) {
     // Mientras se arrastra, la barra no sigue la posición real.
     var drag by remember(song.id) { mutableStateOf<Float?>(null) }
-    var showQueue by remember { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
+    // Va después del BackHandler del reproductor, así "atrás" primero cierra la cola.
+    BackHandler(enabled = showQueue) { showQueue = false }
     val duration = state.durationMs.coerceAtLeast(1).toFloat()
     val position = drag?.let { (it * duration).toLong() } ?: state.positionMs
 
@@ -123,133 +128,263 @@ fun NowPlaying(
     ) {
         Backdrop(song)
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // En pantallas bajas o apaisadas la carátula se achica para que entren los controles.
-            val artHeight = minOf(maxWidth, maxHeight * 0.48f)
-            AsyncImage(
-                song.artwork, null,
-                Modifier
-                    .fillMaxWidth()
-                    .height(artHeight)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        // La parte de abajo se funde con el fondo.
-                        drawRect(
-                            Brush.verticalGradient(0.68f to Color.Black, 1f to Color.Transparent),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-                contentScale = ContentScale.Crop,
-            )
+        if (!showQueue) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // En pantallas bajas o apaisadas la carátula se achica para que entren los controles.
+                val artHeight = minOf(maxWidth, maxHeight * 0.48f)
+                AsyncImage(
+                    song.artwork, null,
+                    Modifier
+                        .fillMaxWidth()
+                        .height(artHeight)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            // La parte de abajo se funde con el fondo.
+                            drawRect(
+                                Brush.verticalGradient(0.68f to Color.Black, 1f to Color.Transparent),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        } else {
+            Box(Modifier.fillMaxSize().background(Color(0x66000000)))
         }
 
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                Modifier.clickable(onClickLabel = "Cerrar", onClick = onClose).padding(horizontal = 24.dp, vertical = 10.dp),
-            ) {
-                Box(Modifier.size(48.dp, 6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))
-            }
-            if (from.isNotEmpty()) {
-                Text(
-                    "Reproduciendo desde $from",
-                    Modifier.padding(horizontal = 24.dp),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // Los controles van anclados abajo; los espacios se achican en pantallas bajas.
+            val scale = (maxHeight / 820.dp).coerceIn(0.35f, 1f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .clickable(onClickLabel = "Cerrar", onClick = onClose)
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                ) {
+                    Box(Modifier.size(48.dp, 6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))
+                }
 
-            Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                if (showQueue) {
+                    SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
+                    QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
+                } else {
+                    if (from.isNotEmpty()) {
                         Text(
-                            song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontSize = 20.sp, color = Dim,
+                            "Reproduciendo desde $from",
+                            Modifier.padding(horizontal = 24.dp),
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(
-                        { vm.toggleFavorite(song.id) },
-                        Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
-                    ) {
-                        Icon(
-                            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                    Spacer(Modifier.weight(1f))
+                    SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp))
+                }
+
+                // Separación entre el título (o la cola) y la barra de posición.
+                Spacer(Modifier.height(if (showQueue) 10.dp else 64.dp * scale))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+                    LevelBar(
+                        value = drag ?: (state.positionMs / duration),
+                        label = "Posición",
+                        onChange = { drag = it },
+                        onFinished = {
+                            drag?.let { vm.seekTo((it * duration).toLong()) }
+                            drag = null
+                        },
+                    )
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        Text(formatTime(position), fontSize = 12.sp, color = Dim)
+                        Text(
+                            "-" + formatTime((state.durationMs - position).coerceAtLeast(0)),
+                            fontSize = 12.sp, color = Dim,
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    SongMenu(
-                        song, isFavorite, actions,
-                        Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
-                        horizontal = true, tint = Color.White,
-                    )
                 }
-                Spacer(Modifier.height(20.dp))
-                LevelBar(
-                    value = drag ?: (state.positionMs / duration),
-                    label = "Posición",
-                    onChange = { drag = it },
-                    onFinished = {
-                        drag?.let { vm.seekTo((it * duration).toLong()) }
-                        drag = null
-                    },
-                )
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(formatTime(position), fontSize = 12.sp, color = Dim)
-                    Text(
-                        "-" + formatTime((state.durationMs - position).coerceAtLeast(0)),
-                        fontSize = 12.sp, color = Dim,
+
+                Spacer(Modifier.height(36.dp * scale))
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    TransportButton(Icons.Rounded.FastRewind, "Anterior", 56.dp, vm::previous)
+                    TransportButton(
+                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (state.isPlaying) "Pausar" else "Reproducir",
+                        68.dp, vm::togglePlay,
                     )
+                    TransportButton(Icons.Rounded.FastForward, "Siguiente", 56.dp, vm::next)
                 }
-            }
+                Spacer(Modifier.height(36.dp * scale))
 
-            Spacer(Modifier.weight(0.6f))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                TransportButton(Icons.Rounded.FastRewind, "Anterior", 56.dp, vm::previous)
-                TransportButton(
-                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (state.isPlaying) "Pausar" else "Reproducir",
-                    68.dp, vm::togglePlay,
+                VolumeRow()
+                Spacer(Modifier.height(8.dp))
+                BottomActions(
+                    state = state,
+                    vm = vm,
+                    queueOpen = showQueue,
+                    onArtist = { actions.openArtist(song.artist) },
+                    onQueue = { showQueue = !showQueue },
                 )
-                TransportButton(Icons.Rounded.FastForward, "Siguiente", 56.dp, vm::next)
+                Spacer(Modifier.height(28.dp * scale))
             }
-            Spacer(Modifier.weight(0.6f))
-
-            VolumeRow()
-            Spacer(Modifier.height(12.dp))
-            BottomActions(
-                state = state,
-                vm = vm,
-                onArtist = { actions.openArtist(song.artist) },
-                onQueue = { showQueue = true },
-            )
-            Spacer(Modifier.height(16.dp))
         }
     }
+}
 
-    if (showQueue) {
-        ModalBottomSheet({ showQueue = false }) {
-            val byId = remember(library) { library.associateBy { it.id } }
-            SectionTitle("En cola")
-            LazyColumn(Modifier.fillMaxWidth()) {
-                items(queue, key = { it.index }) { entry ->
-                    byId[entry.songId]?.let { item ->
-                        TrackRow(
-                            item.artwork, item.title, item.artist,
-                            onClick = { vm.playAt(entry.index) },
-                            isCurrent = item.id == state.currentId,
-                        )
+/** Título y artista del tema actual, con favorito y menú. */
+@Composable
+private fun SongHeader(
+    song: Song,
+    isFavorite: Boolean,
+    actions: SongActions,
+    vm: MusicViewModel,
+    modifier: Modifier = Modifier,
+    showArtwork: Boolean = false,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showArtwork) {
+            Artwork(song.artwork, Modifier.size(50.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = if (showArtwork) 17.sp else 22.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(
+                song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = if (showArtwork) 15.sp else 20.sp, color = Dim,
+            )
+        }
+        IconButton(
+            { vm.toggleFavorite(song.id) },
+            Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
+        ) {
+            Icon(
+                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        SongMenu(
+            song, isFavorite, actions,
+            Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
+            horizontal = true, tint = Color.White,
+        )
+    }
+}
+
+@Composable
+private fun QueueList(
+    queue: List<QueueEntry>,
+    library: List<Song>,
+    state: PlayerState,
+    from: String,
+    vm: MusicViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val byId = remember(library) { library.associateBy { it.id } }
+    val currentPosition = queue.indexOfFirst { it.index == state.currentIndex }
+    val current = queue.getOrNull(currentPosition)
+    val upNext = if (current == null) emptyList() else queue.drop(currentPosition + 1)
+
+    LazyColumn(modifier) {
+        item {
+            Column(Modifier.padding(horizontal = 28.dp).padding(top = 10.dp)) {
+                Text("Cola", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                QueueLabel("Reproduciendo")
+            }
+        }
+        if (current != null) {
+            byId[current.songId]?.let { song ->
+                item {
+                    QueueRow(song, onClick = {}, onRemove = { vm.removeFromQueue(current.index) }) {
+                        Icon(Icons.Rounded.GraphicEq, "Sonando", Modifier.size(22.dp))
                     }
                 }
             }
         }
+        item {
+            QueueLabel(
+                if (from.isEmpty()) "A continuación" else "A continuación de: $from",
+                Modifier.padding(horizontal = 28.dp),
+            )
+        }
+        if (upNext.isEmpty()) {
+            item { Text("No hay más temas en la cola.", Modifier.padding(horizontal = 28.dp), color = Dim) }
+        }
+        itemsIndexed(upNext, key = { _, entry -> "${entry.index}-${entry.songId}" }) { position, entry ->
+            val song = byId[entry.songId] ?: return@itemsIndexed
+            // Con aleatorio activado el orden lo decide el reproductor: no se puede arrastrar.
+            QueueRow(
+                song,
+                onClick = { vm.playAt(entry.index) },
+                onRemove = { vm.removeFromQueue(entry.index) },
+                onDragged = if (state.shuffle) null else { rows ->
+                    val target = upNext[(position + rows).coerceIn(0, upNext.lastIndex)]
+                    if (target.index != entry.index) vm.moveInQueue(entry.index, target.index)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(top = 14.dp, bottom = 8.dp),
+        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xB3FFFFFF),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** [onDragged] recibe cuántas filas se movió el tema al soltar la manija. */
+@Composable
+private fun QueueRow(
+    song: Song,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    onDragged: ((rows: Int) -> Unit)? = null,
+    indicator: (@Composable () -> Unit)? = null,
+) {
+    var offset by remember { mutableFloatStateOf(0f) }
+    var height by remember { mutableIntStateOf(1) }
+    val dragged by rememberUpdatedState(onDragged)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { height = it.height }
+            .zIndex(if (offset != 0f) 1f else 0f)
+            .graphicsLayer { translationY = offset }
+            .clickable(onClick = onClick)
+            .padding(start = if (onDragged != null) 16.dp else 28.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onDragged != null) {
+            Icon(
+                Icons.Rounded.DragHandle, "Arrastrar para reordenar",
+                Modifier
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                val rows = (offset / height).roundToInt()
+                                offset = 0f
+                                if (rows != 0) dragged?.invoke(rows)
+                            },
+                            onDragCancel = { offset = 0f },
+                        ) { change, amount ->
+                            change.consume()
+                            offset += amount
+                        }
+                    }
+                    .padding(8.dp),
+                tint = Dim,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Artwork(song.artwork, Modifier.size(44.dp))
+        TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
+        indicator?.invoke()
+        IconButton(onRemove) { Icon(Icons.Rounded.Close, "Quitar de la cola", tint = Dim) }
     }
 }
 
@@ -348,35 +483,69 @@ private fun VolumeRow() {
 }
 
 @Composable
-private fun BottomActions(state: PlayerState, vm: MusicViewModel, onArtist: () -> Unit, onQueue: () -> Unit) {
+private fun BottomActions(
+    state: PlayerState,
+    vm: MusicViewModel,
+    queueOpen: Boolean,
+    onArtist: () -> Unit,
+    onQueue: () -> Unit,
+) {
     val context = LocalContext.current
     val device = outputName(context)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        IconButton(vm::toggleShuffle) {
-            Icon(Icons.Rounded.Shuffle, "Aleatorio", tint = activeTint(state.shuffle))
-        }
-        IconButton(vm::cycleRepeat) {
-            Icon(
-                if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                "Repetir",
-                tint = activeTint(state.repeatMode != Player.REPEAT_MODE_OFF),
-            )
-        }
-        Row(
-            Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton({ openBluetoothSettings(context) }, Modifier.width(64.dp)) {
-                Icon(Icons.Rounded.Headphones, "Salida de audio")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Hueco del mismo ancho que el botón de la cola, para centrar el grupo.
+        Spacer(Modifier.size(48.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (queueOpen) {
+                    PillButton(Icons.Rounded.Shuffle, "Aleatorio", state.shuffle, vm::toggleShuffle)
+                    PillDivider()
+                    PillButton(
+                        if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
+                        else Icons.Rounded.Repeat,
+                        "Repetir",
+                        state.repeatMode != Player.REPEAT_MODE_OFF,
+                        vm::cycleRepeat,
+                    )
+                    PillDivider()
+                    PillButton(Icons.Rounded.AllInclusive, "Reproducción infinita", state.autoplay, vm::toggleAutoplay)
+                } else {
+                    PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
+                    PillDivider()
+                    PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                }
             }
-            Box(Modifier.size(1.dp, 28.dp).background(Color(0x33FFFFFF)))
-            IconButton(onArtist, Modifier.width(64.dp)) { Icon(Icons.Rounded.Person, "Ir al artista") }
         }
-        IconButton(onQueue) {
-            Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", tint = Dim)
+        IconButton(
+            onQueue,
+            Modifier.clip(CircleShape).background(if (queueOpen) Color(0x33FFFFFF) else Color.Transparent),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", tint = Color(0xE6FFFFFF))
         }
     }
     Text(device, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Dim, textAlign = TextAlign.Center)
+}
+
+/** [active] es null en los botones que no son de encendido y apagado. */
+@Composable
+private fun PillButton(icon: ImageVector, label: String, active: Boolean? = null, onClick: () -> Unit) {
+    IconButton(
+        onClick,
+        Modifier
+            .width(64.dp)
+            .background(if (active == true) Color(0x40FFFFFF) else Color.Transparent)
+            .semantics { if (active != null) selected = active },
+    ) {
+        Icon(icon, label, tint = Color.White)
+    }
+}
+
+@Composable
+private fun PillDivider() {
+    Box(Modifier.size(1.dp, 28.dp).background(Color(0x33FFFFFF)))
 }
 
 /**
@@ -402,5 +571,3 @@ private fun openBluetoothSettings(context: Context) {
     } catch (_: ActivityNotFoundException) {
     }
 }
-
-private fun activeTint(active: Boolean): Color = if (active) Color.White else Color(0x66FFFFFF)
