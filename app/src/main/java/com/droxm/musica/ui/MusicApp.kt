@@ -84,6 +84,9 @@ fun MusicApp(vm: MusicViewModel) {
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var playingFrom by rememberSaveable { mutableStateOf("") }
+    var loggingIn by rememberSaveable { mutableStateOf(false) }
+    var accountDialog by remember { mutableStateOf(false) }
+    val account by vm.account.collectAsStateWithLifecycle()
 
     // Acá arriba para no perder el scroll al cambiar de pantalla.
     val homeList = rememberLazyListState()
@@ -158,6 +161,8 @@ fun MusicApp(vm: MusicViewModel) {
                             HomeScreen(
                                 library.songs, library.history, library.favorites, player.currentId,
                                 homeList, padding, actions, play, vm::loadLibrary,
+                                accountName = account.name,
+                                onAccount = { if (account.name == null) loggingIn = true else accountDialog = true },
                             )
                         }
                     Tab.EXPLORE -> ExploreScreen(library.songs, exploreList, padding, open)
@@ -193,6 +198,22 @@ fun MusicApp(vm: MusicViewModel) {
             }
         }
 
+        if (accountDialog) {
+            AlertDialog(
+                onDismissRequest = { accountDialog = false },
+                title = { Text(account.name.orEmpty()) },
+                text = { Text("Las búsquedas en YouTube Music se hacen con esta cuenta.") },
+                confirmButton = {
+                    TextButton({
+                        accountDialog = false
+                        clearBrowserSession()
+                        vm.signOut()
+                    }) { Text("Cerrar sesión") }
+                },
+                dismissButton = { TextButton({ accountDialog = false }) { Text("Volver") } },
+            )
+        }
+
         AnimatedVisibility(
             visible = expanded && current != null,
             enter = slideInVertically { it },
@@ -215,6 +236,18 @@ fun MusicApp(vm: MusicViewModel) {
                     onClose = { expanded = false },
                 )
             }
+        }
+
+        if (loggingIn) {
+            LoginScreen(
+                verifying = account.verifying,
+                error = account.error,
+                onCaptured = { vm.signIn(it) { loggingIn = false } },
+                onClose = {
+                    vm.cancelSignIn()
+                    loggingIn = false
+                },
+            )
         }
     }
 }

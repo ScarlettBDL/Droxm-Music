@@ -11,6 +11,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.droxm.musica.auth.AuthStore
+import com.droxm.musica.auth.Session
 import com.droxm.musica.data.Favorites
 import com.droxm.musica.data.History
 import com.droxm.musica.data.OnlineSong
@@ -34,6 +36,15 @@ data class PlayerState(
     val durationMs: Long = 0,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val currentIndex: Int = 0,
+    val autoplay: Boolean = false,
+)
+
+data class AccountState(
+    /** Nombre de la cuenta conectada; null sin sesión. */
+    val name: String? = null,
+    val verifying: Boolean = false,
+    val error: String? = null,
 )
 
 data class LibraryState(
@@ -73,6 +84,15 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val search = _search.asStateFlow()
     private var searchJob: Job? = null
 
+    private val authStore = AuthStore(app)
+    private var session: Session? = authStore.load()
+    private val _account = MutableStateFlow(AccountState(name = session?.name))
+    val account = _account.asStateFlow()
+    private var loginJob: Job? = null
+
+    private val settings = app.getSharedPreferences("player", Application.MODE_PRIVATE)
+    private var autoplay = settings.getBoolean("autoplay", false)
+
     private var controller: MediaController? = null
     private val controllerFuture = MediaController.Builder(
         app, SessionToken(app, ComponentName(app, PlaybackService::class.java)),
@@ -84,6 +104,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 syncQueue()
             }
+            extendQueue()
         }
     }
 
@@ -116,6 +137,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             durationMs = c.duration.coerceAtLeast(0), // TIME_UNSET es negativo
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
+            currentIndex = c.currentMediaItemIndex,
+            autoplay = autoplay,
         )
         if (c.isPlaying) _player.value.currentId?.let(::remember)
     }
@@ -139,6 +162,74 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val history = (listOf(id) + (old - id)).take(60)
         _library.update { it.copy(history = history) }
         historyStore.save(history)
+    }
+
+    fun removeFromQueue(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+    }
+
+    fun toggleAutoplay() {
+        autoplay = !autoplay
+        settings.edit().putBoolean("autoplay", autoplay).apply()
+        sync()
+        extendQueue()
+    }
+
+    /** Con reproducción infinita, al llegar al último tema agrega más de la biblioteca. */
+    private fun extendQueue() {
+        val c = controller ?: return
+        if (!autoplay || c.mediaItemCount == 0 || c.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (c.nextMediaItemIndex != C.INDEX_UNSET) return
+        val queued = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }.toSet()
+        val songs = _library.value.songs
+        val artist = c.currentMediaItem?.mediaMetadata?.artist?.toString()
+        val unused = songs.filter { it.id !in queued }
+        // Cuando ya sonó todo, vuelve a usar la biblioteca menos el tema actual.
+        val pool = unused.ifEmpty { songs.filter { it.id.toString() != c.currentMediaItem?.mediaId } }
+        val (sameArtist, others) = pool.shuffled().partition { it.artist == artist }
+        val more = (sameArtist.take(3) + others).take(10)
+        if (more.isNotEmpty()) c.addMediaItems(more.map { it.toMediaItem() })
+    }
+
+    /** Prueba la sesión contra YouTube Music y recién entonces la guarda. */
+    fun signIn(captured: Session, onSuccess: () -> Unit) {
+        loginJob?.cancel()
+        _account.update { it.copy(verifying = true, error = null) }
+        loginJob = viewModelScope.launch {
+            try {
+                val verified = captured.copy(name = YouTubeMusic.accountName(captured))
+                session = verified
+                authStore.save(verified)
+                _account.value = AccountState(name = verified.name)
+                if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _account.update {
+                    it.copy(verifying = false, error = "No se pudo verificar la cuenta. (${e.message})")
+                }
+            }
+        }
+    }
+
+    fun cancelSignIn() {
+        loginJob?.cancel()
+        _account.update { it.copy(verifying = false, error = null) }
+    }
+
+    fun signOut() {
+        loginJob?.cancel()
+        session = null
+        authStore.clear()
+        _account.value = AccountState()
+        if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
     }
 
     fun playAt(index: Int) {
@@ -175,7 +266,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             delay(debounceMs)
             try {
-                val results = YouTubeMusic.searchSongs(query)
+                val results = YouTubeMusic.searchSongs(query, session)
                 _search.update { it.copy(loading = false, results = results, answeredQuery = query) }
             } catch (e: CancellationException) {
                 throw e

@@ -6,8 +6,14 @@ Reproductor de música para Android (Kotlin, Compose, Media3). Android 8.0 o sup
 - Biblioteca desde MediaStore, con carátulas, álbumes y artistas
 - Búsqueda en el teléfono y en YouTube Music (los resultados online se abren en YouTube Music)
 - Favoritos
-- Mini player y reproductor completo (seek, volumen, cola, aleatorio, repetir)
+- Inicio de sesión opcional con Google, usado en las búsquedas de YouTube Music
+- Cola editable, con aleatorio, repetir y reproducción infinita
+- Mini player y reproductor completo (seek, volumen)
 - Reproducción en segundo plano con controles en la notificación
+
+## Licencia
+GPL-3.0 (ver `LICENSE`). El inicio de sesión (`auth/` y `ui/LoginScreen.kt`) está adaptado de
+[BitChord](https://github.com/kushagrasinghx/BitChord), también GPL-3.0.
 
 ## Compilar
 El workflow `Build APK`
