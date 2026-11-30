@@ -93,7 +93,9 @@ object YouTubeMusic {
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
         val artwork = thumbnails?.optJSONObject(thumbnails.length() - 1)?.optString("url")
-        return OnlineSong(videoId, title, columnText(row, 1), artwork?.takeIf { it.isNotEmpty() })
+        // La miniatura más grande que viene es de 120 px; se pide una más nítida.
+        val sharp = artwork?.replace("=w120-h120", "=w226-h226")?.takeIf { it.isNotEmpty() }
+        return OnlineSong(videoId, title, columnText(row, 1), sharp)
     }
 
     private fun columnText(row: JSONObject, index: Int): String {
