@@ -40,11 +40,15 @@ shot 1-inicio
 tap "Neon Nights"; shot 2-miniplayer
 adb shell input tap 450 1872; sleep 5; shot 3-player
 tap "Cola de reproducción"; shot 4-cola
-tap "Reproducción infinita"; tap "Quitar de la cola"; shot 4b-cola-tras-quitar
-tap "Cerrar"; shot 4c-cerrado
+adb shell input swipe 99 941 99 1105 900; sleep 4; shot 4a-cola-tras-arrastrar
+tap "Aleatorio"; tap "Reproducción infinita"; tap "Quitar de la cola"; shot 4b-cola-tras-quitar
+adb shell input keyevent 4; sleep 3; shot 4c-player
+adb shell input keyevent 4; sleep 3; shot 4d-cerrado
+tap "Explorar"; shot 4e-explorar
+tap "Biblioteca"; shot 4f-biblioteca
 tap "Buscar"; shot 5-buscar
-tap "Canciones, artistas o álbumes"; adb shell input text "beach%sbunny"; sleep 10; adb shell input keyevent 4; sleep 3; shot 6-resultados
-tap "Inicio"; tap "Iniciar sesión"; sleep 15; shot 7-login
+tap "Canciones, artistas o álbumes"; adb shell input text "beach%sbunny"; sleep 12; adb shell input keyevent 4; sleep 3; shot 6-resultados
+tap "Inicio"; tap "Iniciar sesión"; sleep 20; shot 7-login
 tap "Cerrar"; shot 8-tras-login
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | sed "s/^/CRASH /"
 echo FIN
