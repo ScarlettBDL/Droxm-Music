@@ -15,6 +15,7 @@ data class Song(
     val durationMs: Long,
     val uri: Uri,
     val artwork: Uri,
+    val addedAt: Long,
 )
 
 class LocalLibrary(private val context: Context) {
@@ -27,6 +28,7 @@ class LocalLibrary(private val context: Context) {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
         buildList {
             context.contentResolver.query(
@@ -51,6 +53,7 @@ class LocalLibrary(private val context: Context) {
                                 Uri.parse("content://media/external/audio/albumart"),
                                 c.getLong(5),
                             ),
+                            addedAt = c.getLong(6),
                         )
                     )
                 }
@@ -67,5 +70,17 @@ class Favorites(context: Context) {
 
     fun save(ids: Set<Long>) {
         prefs.edit().putStringSet("ids", ids.map { it.toString() }.toSet()).apply()
+    }
+}
+
+/** Últimos temas escuchados, del más nuevo al más viejo. */
+class History(context: Context) {
+    private val prefs = context.getSharedPreferences("history", Context.MODE_PRIVATE)
+
+    fun load(): List<Long> =
+        prefs.getString("ids", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+
+    fun save(ids: List<Long>) {
+        prefs.edit().putString("ids", ids.joinToString(",")).apply()
     }
 }
