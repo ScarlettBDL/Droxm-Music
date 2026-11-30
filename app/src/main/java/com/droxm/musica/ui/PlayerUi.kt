@@ -202,7 +202,7 @@ fun NowPlaying(
                     }
                 }
 
-                Spacer(Modifier.height(36.dp * scale))
+                Spacer(Modifier.height(22.dp * scale))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                     TransportButton(Icons.Rounded.FastRewind, "Anterior", 56.dp, vm::previous)
                     TransportButton(
@@ -215,7 +215,7 @@ fun NowPlaying(
                 Spacer(Modifier.height(36.dp * scale))
 
                 VolumeRow()
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 BottomActions(
                     state = state,
                     vm = vm,
@@ -223,7 +223,7 @@ fun NowPlaying(
                     onArtist = { actions.openArtist(song.artist) },
                     onQueue = { showQueue = !showQueue },
                 )
-                Spacer(Modifier.height(28.dp * scale))
+                Spacer(Modifier.height(2.dp))
             }
         }
     }
@@ -526,7 +526,7 @@ private fun BottomActions(
             Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", tint = Color(0xE6FFFFFF))
         }
     }
-    Text(device, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Dim, textAlign = TextAlign.Center)
+    Text(device, Modifier.padding(top = 14.dp), fontSize = 12.sp, color = Dim, textAlign = TextAlign.Center)
 }
 
 /** [active] es null en los botones que no son de encendido y apagado. */
