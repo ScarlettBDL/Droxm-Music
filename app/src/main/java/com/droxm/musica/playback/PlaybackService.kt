@@ -6,8 +6,12 @@ import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -35,7 +39,8 @@ class PlaybackService : MediaSessionService() {
         val resolver = object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec = resolveStream(dataSpec)
         }
-        val resolving = ResolvingDataSource.Factory(DefaultDataSource.Factory(this), resolver)
+        val chunked = DataSource.Factory { ChunkedDataSource(DefaultDataSource.Factory(this).createDataSource()) }
+        val resolving = ResolvingDataSource.Factory(chunked, resolver)
         val mediaSourceFactory = DefaultMediaSourceFactory(resolving)
 
         val player = ExoPlayer.Builder(this)
@@ -44,6 +49,30 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
+        // Si googlevideo rechaza la URL (vence o la identidad se frena), se
+        // resuelve de nuevo y se reintenta el mismo tema una sola vez.
+        player.addListener(object : Player.Listener {
+            private var retriedId: String? = null
+
+            override fun onPlayerError(error: PlaybackException) {
+                val id = player.currentMediaItem?.mediaId
+                val cause = generateSequence(error.cause) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+                val refused = cause != null && cause.responseCode in setOf(403, 404, 410)
+                val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                if ((refused || network) && id != null && id != retriedId) {
+                    retriedId = id
+                    StreamResolver.forget()
+                    player.prepare()
+                    player.play()
+                }
+            }
+
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                if (item?.mediaId != retriedId) retriedId = null
+            }
+        })
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
