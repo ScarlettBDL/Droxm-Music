@@ -17,5 +17,5 @@ fun DownloadTrack.artworkAt(px: Int): String? = thumbnailUrl?.artworkAt(px)
 private val SIZE_HINT = Regex("""[=/-]w\d+-h\d+""")
 private val SQUARE_HINT = Regex("""=s\d+""")
 
-private fun String.artworkAt(px: Int): String =
+internal fun String.artworkAt(px: Int): String =
     replace(SIZE_HINT, "=w$px-h$px").replace(SQUARE_HINT, "=s$px")

@@ -75,7 +75,7 @@ class DownloadService : Service() {
     private fun notification(states: Map<String, DownloadState>): Notification {
         val running = states.values.filterIsInstance<DownloadState.Running>()
         val pending = states.values.count { it is DownloadState.Queued } + running.size
-        val fraction = if (running.isEmpty()) 0 else running.sumOf { it.fraction.toDouble() } / running.size
+        val fraction = if (running.isEmpty()) 0.0 else running.sumOf { it.fraction.toDouble() } / running.size
 
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
