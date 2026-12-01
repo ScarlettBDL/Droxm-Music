@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.droxm.musica.MusicViewModel
 import com.droxm.musica.pageKey
 import com.droxm.musica.data.SearchFilter
-import com.droxm.musica.data.DownloadState
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
@@ -98,14 +97,7 @@ fun MusicApp(vm: MusicViewModel) {
     val onlineLibrary by vm.catalog.library.collectAsStateWithLifecycle()
     val pages by vm.catalog.pages.collectAsStateWithLifecycle()
     val onlineSongs by vm.onlineSongs.collectAsStateWithLifecycle()
-    val downloads by Downloads.active.collectAsStateWithLifecycle()
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
-    val downloadStates = remember(downloads, savedDownloads) {
-        buildMap {
-            savedDownloads.keys.forEach { put(it, DownloadState.Done) }
-            putAll(downloads)
-        }
-    }
     // Cuando termina una descarga, la biblioteca la levanta sin esperar a reabrir.
     LaunchedEffect(savedDownloads.size) {
         if (savedDownloads.isNotEmpty() && isGranted()) vm.loadLibrary()
@@ -272,9 +264,7 @@ fun MusicApp(vm: MusicViewModel) {
                             remember = vm.catalog::remember,
                             forget = vm.catalog::forget,
                             loadExplore = { vm.catalog.loadExplore(force = vm.catalog.explore.value.error != null) },
-                            download = vm::downloadOnline,
                         ),
-                        downloadStates,
                     )
                 }
             }
