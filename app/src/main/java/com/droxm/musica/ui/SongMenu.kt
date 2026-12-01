@@ -22,7 +22,7 @@ import com.droxm.musica.data.Song
 class SongActions(
     val toggleFavorite: (Song) -> Unit,
     val playNext: (Song) -> Unit,
-    val openArtist: (String) -> Unit,
+    val openArtist: (Song) -> Unit,
     val openAlbum: (Song) -> Unit,
 )
 
@@ -104,13 +104,13 @@ fun SongSheet(song: Song, isFavorite: Boolean, actions: SongActions, onDismiss: 
             }
 
             row(Icons.AutoMirrored.Rounded.PlaylistPlay, "Reproducir a continuación") { actions.playNext(song) }
-            // Favoritos, artista y álbum solo existen para la música del teléfono.
+            row(Icons.Rounded.Person, "Ir al artista") { actions.openArtist(song) }
+            // Favoritos y álbum solo existen para la música del teléfono.
             if (song.isLocal) {
                 row(
                     if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
                 ) { actions.toggleFavorite(song) }
-                row(Icons.Rounded.Person, "Ir al artista") { actions.openArtist(song.artist) }
                 row(Icons.Rounded.Album, "Ir al álbum") { actions.openAlbum(song) }
             }
         }

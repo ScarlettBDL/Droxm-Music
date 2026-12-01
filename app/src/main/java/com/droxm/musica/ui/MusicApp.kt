@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,10 +44,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.droxm.musica.MusicViewModel
+import com.droxm.musica.pageKey
+import com.droxm.musica.data.SearchFilter
 import com.droxm.musica.data.DownloadState
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
+
+private const val PAGE = "page:"
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Inicio", Icons.Rounded.Home),
@@ -68,12 +73,15 @@ fun MusicApp(vm: MusicViewModel) {
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted = isGranted() }
-    val requestPermissions = {
-        val extra = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
-        val write = if (Build.VERSION.SDK_INT <= 28) listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE) else emptyList()
-        launcher.launch((listOf(audioPermission) + write + extra).toTypedArray())
+    // Al abrir solo se piden los permisos generales; el de leer música se pide en "Local".
+    val startPermissions = buildList {
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT <= 28) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
-    LaunchedEffect(Unit) { if (!granted) requestPermissions() }
+    val requestAudio = { launcher.launch(arrayOf(audioPermission)) }
+    LaunchedEffect(Unit) {
+        if (startPermissions.isNotEmpty()) launcher.launch(startPermissions.toTypedArray())
+    }
     // Al volver a la app: revisa el permiso y vuelve a escanear.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = isGranted()
@@ -84,7 +92,11 @@ fun MusicApp(vm: MusicViewModel) {
     val library by vm.library.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
-    val search by vm.search.collectAsStateWithLifecycle()
+    val search by vm.catalog.search.collectAsStateWithLifecycle()
+    val home by vm.catalog.home.collectAsStateWithLifecycle()
+    val explore by vm.catalog.explore.collectAsStateWithLifecycle()
+    val onlineLibrary by vm.catalog.library.collectAsStateWithLifecycle()
+    val pages by vm.catalog.pages.collectAsStateWithLifecycle()
     val onlineSongs by vm.onlineSongs.collectAsStateWithLifecycle()
     val downloads by Downloads.active.collectAsStateWithLifecycle()
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
@@ -96,10 +108,14 @@ fun MusicApp(vm: MusicViewModel) {
     }
     // Cuando termina una descarga, la biblioteca la levanta sin esperar a reabrir.
     LaunchedEffect(savedDownloads.size) {
-        if (savedDownloads.isNotEmpty()) vm.loadLibrary()
+        if (savedDownloads.isNotEmpty() && isGranted()) vm.loadLibrary()
     }
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    // Páginas abiertas encima de la pestaña; "atrás" vuelve de a una.
+    var stack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var source by rememberSaveable { mutableStateOf(LibrarySource.ONLINE) }
+    var localFilter by rememberSaveable { mutableStateOf("") }
+    val pageStates = rememberSaveableStateHolder()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var playingFrom by rememberSaveable { mutableStateOf("") }
     var loggingIn by rememberSaveable { mutableStateOf(false) }
@@ -119,15 +135,40 @@ fun MusicApp(vm: MusicViewModel) {
     }
     val focus = LocalFocusManager.current
     val open: (String) -> Unit = {
-        detail = it
+        if (stack.lastOrNull() != it) stack = ArrayList(stack + it)
         expanded = false
+        focus.clearFocus()
+    }
+    val goBack = {
+        stack.lastOrNull()?.let(pageStates::removeState)
+        stack = ArrayList(stack.dropLast(1))
+    }
+    val goTo: (Tab) -> Unit = {
+        tab = it
+        stack.forEach(pageStates::removeState)
+        stack = arrayListOf()
         focus.clearFocus()
     }
     val actions = SongActions(
         toggleFavorite = { vm.toggleFavorite(it.id) },
         playNext = vm::playNext,
-        openArtist = { open(Detail.artist(it)) },
-        openAlbum = { open(Detail.album(it)) },
+        openArtist = { song ->
+            if (song.isLocal) {
+                source = LibrarySource.LOCAL
+                if (tab != Tab.LIBRARY) goTo(Tab.LIBRARY)
+                open(Detail.artist(song.artist))
+            } else {
+                // De un tema online solo se sabe el nombre: se busca el perfil.
+                goTo(Tab.SEARCH)
+                expanded = false
+                vm.catalog.submit(song.artist.substringBefore(','), SearchFilter.ARTISTS)
+            }
+        },
+        openAlbum = {
+            source = LibrarySource.LOCAL
+            if (tab != Tab.LIBRARY) goTo(Tab.LIBRARY)
+            open(Detail.album(it))
+        },
     )
     val play: (List<Song>, Int, String) -> Unit = { songs, index, from ->
         playingFrom = from
@@ -140,8 +181,16 @@ fun MusicApp(vm: MusicViewModel) {
         vm.playOnline(results, index)
     }
 
-    BackHandler(enabled = !expanded && (detail != null || tab != Tab.HOME)) {
-        if (detail != null) detail = null else tab = Tab.HOME
+    val catalogActions = CatalogActions(
+        currentVideoId = current?.uri?.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment,
+        play = playOnline,
+        playNext = vm::playNextOnline,
+        openPage = { id, params -> open(PAGE + pageKey(id, params)) },
+    )
+    val onAccount = { if (account.name == null) loggingIn = true else accountDialog = true }
+
+    BackHandler(enabled = !expanded && (stack.isNotEmpty() || tab != Tab.HOME)) {
+        if (stack.isNotEmpty()) goBack() else goTo(Tab.HOME)
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -151,78 +200,95 @@ fun MusicApp(vm: MusicViewModel) {
         val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val padding = PaddingValues(bottom = barsPadding + 8.dp)
 
-        val openDetail = detail
-        // Las páginas de detalle dibujan por debajo de la barra de estado.
-        val showsDetail = openDetail != null && (granted || tab == Tab.SEARCH)
+        val route = stack.lastOrNull()
 
-        Box(Modifier.fillMaxSize().padding(top = if (showsDetail) 0.dp else statusBar)) {
-            // La búsqueda online funciona aunque no haya permiso para leer música.
-            if (!granted && tab != Tab.SEARCH) {
-                Message("Necesito permiso para leer la música de tu celular.", Modifier.align(Alignment.Center)) {
-                    Button(onClick = requestPermissions) { Text("Dar permiso") }
-                    // Si Android ya no muestra el diálogo, queda activarlo desde Ajustes.
-                    TextButton(onClick = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
+        // Las páginas dibujan por debajo de la barra de estado.
+        Box(Modifier.fillMaxSize().padding(top = if (route != null) 0.dp else statusBar)) {
+            if (route != null) {
+                // Cada página guarda su propio scroll al volver.
+                pageStates.SaveableStateProvider(route) {
+                    if (route.startsWith(PAGE)) {
+                        val key = route.removePrefix(PAGE)
+                        CatalogScreen(
+                            pages[key], padding, catalogActions,
+                            onBack = goBack,
+                            onLoad = { vm.catalog.loadPage(key) },
+                            onRetry = { vm.catalog.loadPage(key, force = true) },
                         )
-                    }) { Text("Abrir ajustes") }
+                    } else {
+                        DetailScreen(
+                            route, Detail.songs(route, library.songs, library.favorites),
+                            library.favorites, player.currentId, padding, actions,
+                            onBack = goBack, onPlay = play,
+                        )
+                    }
                 }
-            } else if (openDetail != null) {
-                // key: cada página arranca con su propio scroll.
-                key(openDetail) {
-                    DetailScreen(
-                        openDetail, Detail.songs(openDetail, library.songs, library.favorites),
-                        library.favorites, player.currentId, padding, actions,
-                        onBack = { detail = null }, onPlay = play,
-                    )
-                }
-            } else if (tab != Tab.SEARCH && library.loading && library.songs.isEmpty()) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
                 when (tab) {
-                    Tab.HOME ->
-                        if (library.songs.isEmpty()) {
-                            Message("No encontré música en el celular.", Modifier.align(Alignment.Center)) {
-                                Button(vm::loadLibrary) { Text("Volver a escanear") }
-                                // Sin música local no se ve el inicio, así que la cuenta queda acá.
-                                TextButton({ if (account.name == null) loggingIn = true else accountDialog = true }) {
-                                    Text(account.name ?: "Iniciar sesión")
-                                }
-                            }
-                        } else {
-                            HomeScreen(
-                                library.songs, library.history, library.favorites, player.currentId,
-                                homeList, padding, actions, play, vm::loadLibrary,
-                                accountName = account.name,
-                                onAccount = { if (account.name == null) loggingIn = true else accountDialog = true },
-                            )
-                        }
-                    Tab.EXPLORE -> ExploreScreen(library.songs, exploreList, padding, open)
-                    Tab.LIBRARY -> LibraryScreen(library.songs, library.favorites, libraryList, padding, open)
+                    Tab.HOME -> HomeScreen(
+                        home, account.name, homeList, padding, catalogActions,
+                        onAccount = onAccount,
+                        onLoad = { vm.catalog.loadHome() },
+                        onRefresh = { vm.catalog.loadHome(force = true) },
+                        onMore = vm.catalog::moreHome,
+                    )
+                    Tab.EXPLORE -> ExploreScreen(
+                        explore, account.name, exploreList, padding, catalogActions,
+                        onAccount = onAccount,
+                        onLoad = { vm.catalog.loadExplore() },
+                        onRetry = { vm.catalog.loadExplore(force = true) },
+                    )
+                    Tab.LIBRARY -> LibraryScreen(
+                        source, { source = it }, onlineLibrary, account.name, libraryList,
+                        padding, catalogActions,
+                        onAccount = onAccount,
+                        onLoadOnline = { vm.catalog.loadLibrary() },
+                        onRetryOnline = { vm.catalog.loadLibrary(force = true) },
+                    ) {
+                        localSection(
+                            library, granted, localFilter, player.currentId, actions,
+                            onFilter = { localFilter = it },
+                            onPermission = requestAudio,
+                            onSettings = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    )
+                                )
+                            },
+                            onRescan = vm::loadLibrary,
+                            onOpen = open,
+                            onPlay = play,
+                        )
+                    }
                     Tab.SEARCH -> SearchScreen(
-                        search, library.songs, library.favorites, player.currentId, searchList,
-                        padding, actions, downloadStates, vm::setSearchQuery, vm::retrySearch,
-                        play, playOnline, vm::downloadOnline,
+                        search, explore, searchList, padding, catalogActions,
+                        SearchActions(
+                            setQuery = vm.catalog::setQuery,
+                            submit = { vm.catalog.submit(it) },
+                            setFilter = vm.catalog::setFilter,
+                            retry = vm.catalog::retrySearch,
+                            remember = vm.catalog::remember,
+                            forget = vm.catalog::forget,
+                            loadExplore = { vm.catalog.loadExplore(force = vm.catalog.explore.value.error != null) },
+                            download = vm::downloadOnline,
+                        ),
+                        downloadStates,
                     )
                 }
-            }
-            library.error?.let {
-                Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             }
         }
 
-        if (!showsDetail && (granted || tab == Tab.SEARCH)) {
+        // La búsqueda no lleva barra: su campo ya queda fijo arriba.
+        if (route == null && tab != Tab.SEARCH) {
             val list = when (tab) {
-                Tab.HOME -> homeList
                 Tab.EXPLORE -> exploreList
                 Tab.LIBRARY -> libraryList
-                Tab.SEARCH -> searchList
+                else -> homeList
             }
-            val collapsed by rememberScrolledPast(list, if (tab == Tab.SEARCH) 48.dp else 110.dp)
-            CollapsingBar(if (tab == Tab.HOME) "Escuchar ahora" else tab.label, collapsed)
+            val collapsed by rememberScrolledPast(list, 56.dp)
+            CollapsingBar(tab.label, collapsed)
         }
 
         Column(
@@ -238,11 +304,7 @@ fun MusicApp(vm: MusicViewModel) {
                 focus.clearFocus()
                 expanded = true
             }
-            BottomBar(tab) {
-                tab = it
-                detail = null
-                focus.clearFocus()
-            }
+            BottomBar(tab, goTo)
         }
 
         if (accountDialog) {

@@ -19,6 +19,7 @@ import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.Favorites
 import com.droxm.musica.data.History
+import com.droxm.musica.data.SearchHistory
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.StreamResolver
 import com.droxm.musica.data.YouTubeMusic
@@ -63,15 +64,6 @@ data class LibraryState(
 
 data class QueueEntry(val index: Int, val songId: Long)
 
-data class SearchState(
-    val query: String = "",
-    val loading: Boolean = false,
-    val results: List<OnlineSong> = emptyList(),
-    /** Consulta a la que corresponden [results]; null si todavía no hubo respuesta. */
-    val answeredQuery: String? = null,
-    val error: String? = null,
-)
-
 class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = LocalLibrary(app)
     private val favoriteStore = Favorites(app)
@@ -86,10 +78,6 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val player = _player.asStateFlow()
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
     val queue = _queue.asStateFlow()
-    private val _search = MutableStateFlow(SearchState())
-    val search = _search.asStateFlow()
-    private var searchJob: Job? = null
-
     /** Temas online ya usados en la cola, para poder dibujarlos como cualquier otro. */
     private val _onlineSongs = MutableStateFlow<Map<Long, Song>>(emptyMap())
     val onlineSongs = _onlineSongs.asStateFlow()
@@ -99,6 +87,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _account = MutableStateFlow(AccountState(name = session?.name))
     val account = _account.asStateFlow()
     private var loginJob: Job? = null
+
+    val catalog = CatalogStore(viewModelScope, SearchHistory(app)) { session }
 
     private val settings = app.getSharedPreferences("player", Application.MODE_PRIVATE)
     private var autoplay = settings.getBoolean("autoplay", false)
@@ -198,6 +188,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (!autoplay || c.mediaItemCount == 0 || c.repeatMode != Player.REPEAT_MODE_OFF) return
         if (c.nextMediaItemIndex != C.INDEX_UNSET) return
+        // La música del teléfono no se mezcla con una cola online.
+        val currentIsLocal = (c.currentMediaItem?.mediaId?.toLongOrNull() ?: 0) > 0
+        if (!currentIsLocal) return
         val queued = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }.toSet()
         val songs = _library.value.songs
         val artist = c.currentMediaItem?.mediaMetadata?.artist?.toString()
@@ -221,7 +214,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 StreamResolver.session = verified
                 StreamResolver.forget()
                 _account.value = AccountState(name = verified.name)
-                if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
+                catalog.reset()
                 onSuccess()
             } catch (e: CancellationException) {
                 throw e
@@ -245,7 +238,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         StreamResolver.session = null
         StreamResolver.forget()
         _account.value = AccountState()
-        if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
+        catalog.reset()
     }
 
     fun playAt(index: Int) {
@@ -260,42 +253,6 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             play(listOf(song), 0)
         } else {
             c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem())
-        }
-    }
-
-    fun setSearchQuery(query: String) {
-        if (query == _search.value.query) return
-        _search.update { it.copy(query = query) }
-        runSearch(debounceMs = 450)
-    }
-
-    fun retrySearch() = runSearch(debounceMs = 0)
-
-    private fun runSearch(debounceMs: Long) {
-        searchJob?.cancel()
-        val query = _search.value.query.trim()
-        if (query.isEmpty()) {
-            _search.update { SearchState(query = it.query) }
-            return
-        }
-        _search.update { it.copy(loading = true, error = null) }
-        searchJob = viewModelScope.launch {
-            delay(debounceMs)
-            try {
-                val results = YouTubeMusic.searchSongs(query, session)
-                _search.update { it.copy(loading = false, results = results, answeredQuery = query) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _search.update {
-                    it.copy(
-                        loading = false,
-                        results = emptyList(),
-                        answeredQuery = null,
-                        error = "No se pudo buscar en YouTube Music. Revisá la conexión. (${e.message})",
-                    )
-                }
-            }
         }
     }
 
@@ -322,6 +279,12 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val songs = results.map { it.toSong() }
         _onlineSongs.update { known -> known + songs.associateBy { it.id } }
         play(songs, index)
+    }
+
+    fun playNextOnline(result: OnlineSong) {
+        val song = result.toSong()
+        _onlineSongs.update { known -> known + (song.id to song) }
+        playNext(song)
     }
 
     /** Encola la descarga y arranca el servicio que la mantiene viva. */

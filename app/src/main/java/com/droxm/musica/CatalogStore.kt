@@ -1,0 +1,302 @@
+package com.droxm.musica
+
+import com.droxm.musica.auth.Session
+import com.droxm.musica.data.Catalog
+import com.droxm.musica.data.CatalogPage
+import com.droxm.musica.data.ExplorePage
+import com.droxm.musica.data.SearchFilter
+import com.droxm.musica.data.SearchHistory
+import com.droxm.musica.data.Shelf
+import com.droxm.musica.data.YouTubeMusic
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Algo que se pide por red: cargando, listo o con error. */
+data class Load<T>(val loading: Boolean = false, val data: T? = null, val error: String? = null)
+
+data class HomeState(
+    val loading: Boolean = false,
+    val shelves: List<Shelf> = emptyList(),
+    val continuation: String? = null,
+    val loadingMore: Boolean = false,
+    val error: String? = null,
+)
+
+data class SearchState(
+    val query: String = "",
+    val filter: SearchFilter = SearchFilter.ALL,
+    val loading: Boolean = false,
+    val shelves: List<Shelf> = emptyList(),
+    /** Consulta a la que corresponden [shelves]; null si todavía no hubo respuesta. */
+    val answeredQuery: String? = null,
+    val error: String? = null,
+    val suggestions: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
+)
+
+fun pageKey(browseId: String, params: String?): String = "$browseId\n${params.orEmpty()}"
+
+/** Estado de las pantallas del catálogo online. */
+class CatalogStore(
+    private val scope: CoroutineScope,
+    private val historyStore: SearchHistory,
+    private val session: () -> Session?,
+) {
+    private val _home = MutableStateFlow(HomeState())
+    val home = _home.asStateFlow()
+    private val _explore = MutableStateFlow(Load<ExplorePage>())
+    val explore = _explore.asStateFlow()
+    private val _library = MutableStateFlow(Load<List<Shelf>>())
+    val library = _library.asStateFlow()
+    private val _pages = MutableStateFlow<Map<String, Load<CatalogPage>>>(emptyMap())
+    val pages = _pages.asStateFlow()
+    private val _search = MutableStateFlow(SearchState(recent = historyStore.load()))
+    val search = _search.asStateFlow()
+
+    private var homeJob: Job? = null
+    private var exploreJob: Job? = null
+    private var libraryJob: Job? = null
+    private var searchJob: Job? = null
+    private var suggestJob: Job? = null
+    private val pageJobs = mutableMapOf<String, Job>()
+
+    private fun failure(e: Exception) =
+        "No se pudo cargar. Revisá la conexión y probá de nuevo. (${e.message})"
+
+    /** [force] vuelve a pedir aunque ya haya datos. */
+    fun loadHome(force: Boolean = false) {
+        val now = _home.value
+        if (!force && (now.loading || now.shelves.isNotEmpty())) return
+        homeJob?.cancel()
+        _home.update { it.copy(loading = true, loadingMore = false, error = null) }
+        homeJob = scope.launch {
+            try {
+                var feed = Catalog.home(session())
+                var shelves = feed.shelves
+                // La primera tanda suele ser corta; se completa con la siguiente.
+                val token = feed.continuation
+                if (token != null && shelves.size < 4) {
+                    try {
+                        feed = Catalog.more(token, session())
+                        shelves = shelves + feed.shelves
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Con la primera tanda ya hay inicio; el resto se pide al bajar.
+                    }
+                }
+                _home.value = HomeState(shelves = shelves, continuation = feed.continuation)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _home.update { it.copy(loading = false, error = failure(e)) }
+            }
+        }
+    }
+
+    fun moreHome() {
+        val now = _home.value
+        val token = now.continuation ?: return
+        if (now.loading || now.loadingMore) return
+        _home.update { it.copy(loadingMore = true) }
+        homeJob = scope.launch {
+            try {
+                val feed = Catalog.more(token, session())
+                _home.update {
+                    it.copy(
+                        shelves = it.shelves + feed.shelves,
+                        continuation = feed.continuation,
+                        loadingMore = false,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Se corta la carga infinita; "actualizar" la vuelve a habilitar.
+                _home.update { it.copy(loadingMore = false, continuation = null) }
+            }
+        }
+    }
+
+    fun loadExplore(force: Boolean = false) {
+        val now = _explore.value
+        if (!force && (now.loading || now.data != null)) return
+        exploreJob?.cancel()
+        _explore.update { it.copy(loading = true, error = null) }
+        exploreJob = scope.launch {
+            try {
+                _explore.value = Load(data = Catalog.explore(session()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _explore.update { it.copy(loading = false, error = failure(e)) }
+            }
+        }
+    }
+
+    /** Las listas guardadas en la cuenta. Sin sesión queda vacío. */
+    fun loadLibrary(force: Boolean = false) {
+        val account = session() ?: return
+        val now = _library.value
+        if (!force && (now.loading || now.data != null)) return
+        libraryJob?.cancel()
+        _library.update { it.copy(loading = true, error = null) }
+        libraryJob = scope.launch {
+            val sections = listOf(
+                "Tus playlists" to "FEmusic_liked_playlists",
+                "Tus álbumes" to "FEmusic_liked_albums",
+                "Tus artistas" to "FEmusic_library_corpus_track_artists",
+            )
+            val results = coroutineScope {
+                sections.map { (title, id) ->
+                    async {
+                        try {
+                            val items = Catalog.shelves(id, account).flatMap { it.items }
+                                .distinctBy { it.key }
+                            Result.success(Shelf(title, items))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
+                }.awaitAll()
+            }
+            val shelves = results.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }
+            val error = results.firstNotNullOfOrNull { it.exceptionOrNull() as? Exception }
+            _library.value = Load(data = shelves, error = error?.let(::failure))
+        }
+    }
+
+    fun loadPage(key: String, force: Boolean = false) {
+        val now = _pages.value[key]
+        if (!force && now != null && (now.loading || now.data != null)) return
+        pageJobs[key]?.cancel()
+        _pages.update { it + (key to Load(loading = true)) }
+        pageJobs[key] = scope.launch {
+            try {
+                val id = key.substringBefore('\n')
+                val params = key.substringAfter('\n').ifEmpty { null }
+                val page = Catalog.page(id, params, session())
+                _pages.update { it + (key to Load(data = page)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _pages.update { it + (key to Load(error = failure(e))) }
+            }
+        }
+    }
+
+    fun setQuery(query: String) {
+        if (query == _search.value.query) return
+        _search.update {
+            // Una búsqueda nueva desde cero arranca sin filtro.
+            it.copy(query = query, filter = if (query.isBlank()) SearchFilter.ALL else it.filter)
+        }
+        runSearch(debounceMs = 450)
+        suggest()
+    }
+
+    /** Búsqueda confirmada: desde el teclado, una sugerencia o una búsqueda reciente. */
+    fun submit(query: String = _search.value.query, filter: SearchFilter = _search.value.filter) {
+        suggestJob?.cancel()
+        _search.update { it.copy(query = query, filter = filter, suggestions = emptyList()) }
+        remember(query)
+        runSearch(debounceMs = 0)
+    }
+
+    fun setFilter(filter: SearchFilter) {
+        if (filter == _search.value.filter) return
+        _search.update { it.copy(filter = filter, shelves = emptyList(), answeredQuery = null) }
+        runSearch(debounceMs = 0)
+    }
+
+    fun retrySearch() = runSearch(debounceMs = 0)
+
+    fun remember(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        val recent = (listOf(clean) + _search.value.recent.filterNot { it.equals(clean, true) }).take(8)
+        _search.update { it.copy(recent = recent) }
+        historyStore.save(recent)
+    }
+
+    fun forget(query: String) {
+        val recent = _search.value.recent - query
+        _search.update { it.copy(recent = recent) }
+        historyStore.save(recent)
+    }
+
+    private fun suggest() {
+        suggestJob?.cancel()
+        val input = _search.value.query.trim()
+        if (input.isEmpty()) {
+            _search.update { it.copy(suggestions = emptyList()) }
+            return
+        }
+        suggestJob = scope.launch {
+            delay(200)
+            try {
+                val found = Catalog.suggestions(input, session())
+                    .filterNot { it.equals(input, true) }.take(6)
+                _search.update { it.copy(suggestions = found) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Las sugerencias son un extra: si fallan, la búsqueda sigue igual.
+                _search.update { it.copy(suggestions = emptyList()) }
+            }
+        }
+    }
+
+    private fun runSearch(debounceMs: Long) {
+        searchJob?.cancel()
+        val query = _search.value.query.trim()
+        val filter = _search.value.filter
+        if (query.isEmpty()) {
+            _search.update { SearchState(query = it.query, recent = it.recent) }
+            return
+        }
+        _search.update { it.copy(loading = true, error = null) }
+        searchJob = scope.launch {
+            delay(debounceMs)
+            try {
+                val shelves = Catalog.search(query, filter, session())
+                _search.update { it.copy(loading = false, shelves = shelves, answeredQuery = query) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _search.update {
+                    it.copy(
+                        loading = false,
+                        shelves = emptyList(),
+                        answeredQuery = null,
+                        error = failure(e),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Al entrar o salir de una cuenta cambia todo lo que devuelve el servidor. */
+    fun reset() {
+        YouTubeMusic.forgetVisitor()
+        listOfNotNull(homeJob, exploreJob, libraryJob).forEach { it.cancel() }
+        pageJobs.values.forEach { it.cancel() }
+        pageJobs.clear()
+        _home.value = HomeState()
+        _explore.value = Load()
+        _library.value = Load()
+        _pages.value = emptyMap()
+        if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
+    }
+}
