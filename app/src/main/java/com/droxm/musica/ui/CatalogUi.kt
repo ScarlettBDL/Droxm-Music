@@ -150,7 +150,6 @@ fun CatalogRow(
     from: String,
     actions: CatalogActions,
     onTapped: () -> Unit = {},
-    songTrailing: (@Composable (OnlineSong) -> Unit)? = null,
 ) {
     val song = item.toOnlineSong()
     var menu by remember(item.key) { mutableStateOf(false) }
@@ -180,7 +179,6 @@ fun CatalogRow(
             onLongClick = { menu = true },
             isCurrent = song.videoId == actions.currentVideoId,
         ) {
-            songTrailing?.invoke(song)
             Box {
                 IconButton({ menu = true }) {
                     Icon(

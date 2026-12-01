@@ -1,8 +1,11 @@
 package com.droxm.musica.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
 private val Colors = darkColorScheme(
@@ -27,4 +30,12 @@ val GlassBorder = Color(0x1FFFFFFF)
 
 @Composable
 fun MusicTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Colors, content = content)
+    MaterialTheme(colorScheme = Colors) {
+        // Define el color de texto e íconos por defecto; sin esto Compose usa negro.
+        Surface(
+            Modifier.fillMaxSize(),
+            color = Colors.background,
+            contentColor = Colors.onBackground,
+            content = content,
+        )
+    }

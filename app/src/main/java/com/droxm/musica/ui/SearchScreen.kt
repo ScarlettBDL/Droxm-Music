@@ -30,9 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droxm.musica.Load
 import com.droxm.musica.SearchState
-import com.droxm.musica.data.DownloadState
 import com.droxm.musica.data.ExplorePage
-import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.SearchFilter
 
 class SearchActions(
@@ -43,7 +41,6 @@ class SearchActions(
     val remember: (String) -> Unit,
     val forget: (String) -> Unit,
     val loadExplore: () -> Unit,
-    val download: (OnlineSong) -> Unit,
 )
 
 /**
@@ -58,7 +55,6 @@ fun SearchScreen(
     contentPadding: PaddingValues,
     actions: CatalogActions,
     search: SearchActions,
-    downloads: Map<String, DownloadState>,
 ) {
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
@@ -149,7 +145,7 @@ fun SearchScreen(
                             dismissKeyboard()
                             search.remember(state.query)
                         },
-                    ) { song -> DownloadButton(downloads[song.videoId]) { search.download(song) } }
+                    )
                 }
             }
         }
@@ -220,35 +216,5 @@ private fun QueryRow(
             fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         trailing()
-    }
-}
-
-/** Estado de descarga del tema: bajar, progreso, listo o reintentar. */
-@Composable
-private fun DownloadButton(state: DownloadState?, onClick: () -> Unit) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    when (state) {
-        is DownloadState.Running -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
-                progress = { state.fraction },
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.dp,
-            )
-        }
-        DownloadState.Queued -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        }
-        DownloadState.Done -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.DownloadDone, "Descargado", Modifier.size(22.dp), tint = tint)
-        }
-        is DownloadState.Failed -> IconButton(onClick) {
-            Icon(
-                Icons.Rounded.Refresh, "Reintentar descarga",
-                tint = MaterialTheme.colorScheme.error,
-            )
-        }
-        null -> IconButton(onClick) {
-            Icon(Icons.Rounded.Download, "Descargar", tint = tint)
-        }
     }
 }
