@@ -2,6 +2,8 @@ package com.droxm.musica
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,12 +15,16 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.droxm.musica.auth.AuthStore
 import com.droxm.musica.auth.Session
+import com.droxm.musica.download.DownloadTrack
+import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.Favorites
 import com.droxm.musica.data.History
 import com.droxm.musica.data.OnlineSong
+import com.droxm.musica.data.StreamResolver
 import com.droxm.musica.data.YouTubeMusic
 import com.droxm.musica.data.LocalLibrary
 import com.droxm.musica.data.Song
+import com.droxm.musica.playback.DownloadService
 import com.droxm.musica.playback.PlaybackService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -84,6 +90,10 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val search = _search.asStateFlow()
     private var searchJob: Job? = null
 
+    /** Temas online ya usados en la cola, para poder dibujarlos como cualquier otro. */
+    private val _onlineSongs = MutableStateFlow<Map<Long, Song>>(emptyMap())
+    val onlineSongs = _onlineSongs.asStateFlow()
+
     private val authStore = AuthStore(app)
     private var session: Session? = authStore.load()
     private val _account = MutableStateFlow(AccountState(name = session?.name))
@@ -109,6 +119,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        Downloads.init(app)
+        StreamResolver.session = session
         controllerFuture.addListener({
             runCatching { controllerFuture.get() }
                 .onSuccess {
@@ -140,7 +152,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             currentIndex = c.currentMediaItemIndex,
             autoplay = autoplay,
         )
-        if (c.isPlaying) _player.value.currentId?.let(::remember)
+        if (c.isPlaying) _player.value.currentId?.takeIf { it > 0 }?.let(::remember)
     }
 
     /** La cola en el orden real de reproducción (respeta el modo aleatorio). */
@@ -206,6 +218,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 val verified = captured.copy(name = YouTubeMusic.accountName(captured))
                 session = verified
                 authStore.save(verified)
+                StreamResolver.session = verified
+                StreamResolver.forget()
                 _account.value = AccountState(name = verified.name)
                 if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
                 onSuccess()
@@ -228,6 +242,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         loginJob?.cancel()
         session = null
         authStore.clear()
+        StreamResolver.session = null
+        StreamResolver.forget()
         _account.value = AccountState()
         if (_search.value.query.isNotBlank()) runSearch(debounceMs = 0)
     }
@@ -300,6 +316,25 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         c.play()
     }
 
+    /** Reproduce resultados online dentro de la app, sin abrir YouTube Music. */
+    fun playOnline(results: List<OnlineSong>, index: Int) {
+        if (results.isEmpty() || index !in results.indices) return
+        val songs = results.map { it.toSong() }
+        _onlineSongs.update { known -> known + songs.associateBy { it.id } }
+        play(songs, index)
+    }
+
+    /** Encola la descarga y arranca el servicio que la mantiene viva. */
+    fun downloadOnline(song: OnlineSong) {
+        val context = getApplication<Application>()
+        Downloads.enqueue(context, song.toDownloadTrack())
+        // Si ya estaba descargada, no hay nada que mantener vivo.
+        if (!Downloads.busy()) return
+        runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        }
+    }
+
     fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying) {
@@ -336,6 +371,42 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         controller?.removeListener(listener)
         MediaController.releaseFuture(controllerFuture)
+    }
+
+    private fun OnlineSong.toSong(): Song = Song(
+        id = onlineId(videoId),
+        title = title,
+        artist = artistName,
+        album = albumName ?: "Online",
+        durationMs = 0,
+        uri = Uri.parse("droxm-stream:///$videoId"),
+        artwork = artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY,
+        addedAt = 0,
+    )
+
+    private fun OnlineSong.toDownloadTrack(): DownloadTrack = DownloadTrack(
+        videoId = videoId,
+        title = title,
+        artist = artistName,
+        album = albumName,
+        thumbnailUrl = artworkUrl,
+    )
+
+    /** La fila de búsqueda trae "Artista • Álbum • Duración"; se separa acá. */
+    private val OnlineSong.artistName: String
+        get() = subtitle.split("•").firstOrNull()?.trim().orEmpty()
+            .ifBlank { "YouTube Music" }
+
+    private val OnlineSong.albumName: String?
+        get() = subtitle.split("•").getOrNull(1)?.trim()
+            ?.takeIf { it.isNotEmpty() && !DURATION.matches(it) }
+
+    private val DURATION = Regex("""\d+:\d+(?::\d+)?""")
+
+    /** Id negativo y estable: distingue los temas online de los locales de MediaStore. */
+    private fun onlineId(videoId: String): Long {
+        val hash = videoId.hashCode().toLong()
+        return if (hash < 0) hash else -hash - 1
     }
 
     private fun Song.toMediaItem() = MediaItem.Builder()
