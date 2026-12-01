@@ -1,0 +1,370 @@
+// Resolutor propio inspirado en BitChord (GPL-3.0): pide el audio a InnerTube.
+package com.droxm.musica.data
+
+import com.droxm.musica.auth.AuthStore
+import com.droxm.musica.auth.Session
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Un audio ya resuelto: URL directa, tipo, calidad y encabezados que exige googlevideo. */
+data class ResolvedStream(
+    val url: String,
+    val mimeType: String,
+    val kbps: Int,
+    val contentLength: Long?,
+    val clientName: String,
+    val userAgent: String,
+    val origin: String?,
+) {
+    val extension: String
+        get() = when {
+            mimeType.startsWith("audio/mp4") -> "m4a"
+            mimeType.startsWith("audio/webm") -> "webm"
+            mimeType.startsWith("audio/ogg") -> "ogg"
+            else -> "m4a"
+        }
+
+    /** El tipo sin el `; codecs=...`, que es lo que acepta MediaStore. */
+    val mediaType: String get() = mimeType.substringBefore(';').trim()
+
+    val headers: Map<String, String>
+        get() = buildMap {
+            put("User-Agent", userAgent)
+            origin?.let {
+                put("Origin", it)
+                put("Referer", "$it/")
+            }
+        }
+}
+
+/**
+ * Convierte un `videoId` en una URL que ExoPlayer puede reproducir y que
+ * [Downloader][com.droxm.musica.download.Downloader] puede bajar por rangos.
+ *
+ * Prueba varios clientes de InnerTube (los nativos primero, que no sufren el
+ * frenado de los clientes web) y se queda con el primer audio que venga con
+ * URL directa. Los resultados se cachean unos minutos porque tanto el
+ * reproductor como la descarga resuelven el mismo tema más de una vez.
+ */
+object StreamResolver {
+    /** Sesión activa; se usa para pedir como WEB_REMIX autenticado. */
+    @Volatile
+    var session: Session? = null
+
+    private const val ORIGIN = "https://music.youtube.com"
+    private const val API = "$ORIGIN/youtubei/v1/player?prettyPrint=false"
+    private const val TTL_MS = 10 * 60 * 1000L
+    private const val WEB_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+
+    private data class Client(
+        val name: String,
+        val version: String,
+        val userAgent: String,
+        val origin: String?,
+        val id: Int,
+        val androidSdk: Int? = null,
+    )
+
+    private val ANDROID_MUSIC = Client(
+        "ANDROID_MUSIC", "8.39.42",
+        "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
+        null, 21, 35,
+    )
+    private val ANDROID_VR = Client(
+        "ANDROID_VR", "1.65.10",
+        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        null, 28, 32,
+    )
+    private val IOS = Client(
+        "IOS", "21.26.4",
+        "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        null, 5,
+    )
+    private val ANDROID = Client(
+        "ANDROID", "21.26.364",
+        "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
+        null, 3, 35,
+    )
+    private val WEB_REMIX = Client("WEB_REMIX", "1.20250101.01.00", WEB_UA, ORIGIN, 67)
+    private val WEB = Client("WEB", "2.20250101.00.00", WEB_UA, "https://www.youtube.com", 1)
+
+    private class Cached(val stream: ResolvedStream, val at: Long)
+    private val cache = ConcurrentHashMap<String, Cached>()
+
+    /** Token de visitante: sin él, YouTube responde "inicia sesión" a muchos videos. */
+    @Volatile
+    private var visitorId: String? = null
+
+    @Volatile
+    private var visitorTried = false
+    private val visitorLock = Any()
+
+    fun forget() {
+        cache.clear()
+        if (visitorId == null) visitorTried = false
+    }
+
+    suspend fun resolve(videoId: String): ResolvedStream =
+        withContext(Dispatchers.IO) { resolveBlocking(videoId) }
+
+    /** Versión bloqueante: la usa el `ResolvingDataSource` de ExoPlayer. */
+    fun resolveBlocking(videoId: String): ResolvedStream {
+        cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
+        var last: Exception? = null
+        for (client in clients()) {
+            try {
+                val stream = ask(client, videoId) ?: continue
+                cache[videoId] = Cached(stream, System.currentTimeMillis())
+                return stream
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw IOException("No se pudo obtener el audio${last?.message?.let { ": $it" } ?: ""}")
+    }
+
+    /** El cliente que debe acompañar la descarga de bytes de [url]. */
+    fun mediaHeadersFor(url: String): Map<String, String> = clientFor(url).let { client ->
+        buildMap {
+            put("User-Agent", client.userAgent)
+            client.origin?.let {
+                put("Origin", it)
+                put("Referer", "$it/")
+            }
+        }
+    }
+
+    /** Tamaño máximo de rango que googlevideo sirve sin frenar. */
+    fun rangeBytesFor(url: String): Long {
+        val name = clientNameOf(url)?.uppercase(Locale.ROOT)
+        return if (name == "ANDROID_VR" || name?.startsWith("TVHTML5_SIMPLY") == true) {
+            512L * 1024
+        } else {
+            1024L * 1024
+        }
+    }
+
+    /** googlevideo rechazó la URL: se olvida lo cacheado para que la próxima resuelva de nuevo. */
+    fun onPlaybackRefused(url: String, code: Int) {
+        cache.clear()
+        // Un visitante marcado como bot es una causa posible; se pide otro.
+        visitorId = null
+        visitorTried = false
+    }
+
+    private fun clients(): List<Client> {
+        // ANDROID_VR es el que entrega URL directa sin PoToken; los demás son
+        // respaldo. WEB_REMIX solo se intenta con sesión, que es cuando puede
+        // aportar la calidad de la cuenta.
+        val list = mutableListOf<Client>()
+        list += ANDROID_VR
+        list += ANDROID_MUSIC
+        list += IOS
+        list += ANDROID
+        if (session != null) list += WEB_REMIX
+        list += WEB
+        return list
+    }
+
+    private fun ask(client: Client, videoId: String): ResolvedStream? {
+        val body = JSONObject()
+            .put("context", context(client))
+            .put("videoId", videoId)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+
+        val connection = URL(API).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 12_000
+            connection.readTimeout = 20_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("User-Agent", client.userAgent)
+            connection.setRequestProperty("X-YouTube-Client-Name", client.id.toString())
+            connection.setRequestProperty("X-YouTube-Client-Version", versionFor(client))
+            connection.setRequestProperty("Accept-Language", "es-AR,es;q=0.9,en;q=0.8")
+            visitorId()?.let { connection.setRequestProperty("X-Goog-Visitor-Id", it) }
+            client.origin?.let {
+                connection.setRequestProperty("Origin", it)
+                connection.setRequestProperty("Referer", "$it/")
+            }
+            // La cookie solo tiene sentido en los clientes web; los nativos
+            // autentican de otra forma y no la necesitan para reproducir.
+            val active = session
+            if (active != null && client.origin != null) {
+                connection.setRequestProperty("Cookie", active.cookie)
+                connection.setRequestProperty("X-Goog-AuthUser", active.authUser ?: "0")
+                AuthStore.authorization(active.cookie, client.origin)
+                    ?.let { connection.setRequestProperty("Authorization", it) }
+            }
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = connection.responseCode
+            val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IOException("HTTP $code")
+            return parse(JSONObject(text), client)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun context(client: Client): JSONObject {
+        val json = JSONObject()
+            .put("clientName", client.name)
+            .put("clientVersion", versionFor(client))
+            .put("hl", Locale.getDefault().language.ifEmpty { "es" })
+            .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
+            .put("userAgent", client.userAgent)
+        client.androidSdk?.let {
+            json.put("androidSdkVersion", it).put("osName", "Android").put("osVersion", "15")
+        }
+        if (client.name == "IOS") json.put("deviceModel", "iPhone16,2")
+        val context = JSONObject().put("client", json)
+        session?.let { active ->
+            if (client.origin != null) {
+                active.dataSyncId?.let { context.put("user", JSONObject().put("onBehalfOfUser", it)) }
+            }
+        }
+        return context
+    }
+
+    private fun parse(root: JSONObject, client: Client): ResolvedStream? {
+        val status = root.optJSONObject("playabilityStatus")
+        val state = status?.optString("status").orEmpty()
+        if (state.isNotEmpty() && state != "OK") {
+            val reason = status?.optString("reason").orEmpty()
+            throw IOException(reason.ifBlank { state })
+        }
+        val data = root.optJSONObject("streamingData") ?: return null
+        val formats = mutableListOf<JSONObject>()
+        collectFormats(data.optJSONArray("adaptiveFormats"), formats)
+        collectFormats(data.optJSONArray("formats"), formats)
+
+        val candidates = formats.mapNotNull { format ->
+            val mime = format.optString("mimeType")
+            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            if (!mime.startsWith("audio/")) return@mapNotNull null
+            val kbps = (format.optLong("bitrate") / 1000).toInt()
+            val length = format.optString("contentLength").toLongOrNull()
+            Triple(url, mime, kbps to length)
+        }
+        if (candidates.isEmpty()) return null
+
+        // M4A primero: se reproduce en cualquier Android y el etiquetado lo
+        // entiende. Dentro de ese grupo, la calidad más alta sin pasarse de 256.
+        val (url, mime, extra) = candidates
+            .filter { it.second.startsWith("audio/mp4") && it.third.first <= 256 }
+            .maxByOrNull { it.third.first }
+            ?: candidates.filter { it.second.startsWith("audio/mp4") }.maxByOrNull { it.third.first }
+            ?: candidates.maxByOrNull { it.third.first }!!
+        return ResolvedStream(
+            url = url,
+            mimeType = mime,
+            kbps = extra.first,
+            contentLength = extra.second,
+            clientName = client.name,
+            userAgent = client.userAgent,
+            origin = client.origin,
+        )
+    }
+
+    private fun collectFormats(array: JSONArray?, out: MutableList<JSONObject>) {
+        if (array == null) return
+        for (i in 0 until array.length()) array.optJSONObject(i)?.let(out::add)
+    }
+
+    private fun clientFor(url: String): Client {
+        val name = clientNameOf(url)?.uppercase(Locale.ROOT)
+        return when {
+            name == null -> WEB
+            name.startsWith("ANDROID_MUSIC") -> ANDROID_MUSIC
+            name == "ANDROID_VR" -> ANDROID_VR
+            name.startsWith("ANDROID") -> ANDROID
+            name.startsWith("IOS") -> IOS
+            name == "WEB_REMIX" -> WEB_REMIX
+            name.startsWith("WEB") || name == "MWEB" -> WEB
+            else -> IOS
+        }
+    }
+
+    private fun visitorId(): String? {
+        visitorId?.let { return it }
+        synchronized(visitorLock) {
+            visitorId?.let { return it }
+            if (visitorTried) return null
+            visitorTried = true
+            return fetchVisitorId().also { visitorId = it }
+        }
+    }
+
+    /**
+     * Pide un `visitorData` nuevo. Es un pedido chico (unos 800 bytes) y se
+     * hace una sola vez por proceso; el valor se manda como encabezado en cada
+     * consulta a `player`.
+     */
+    private fun fetchVisitorId(): String? = runCatching {
+        val body = JSONObject().put(
+            "context",
+            JSONObject().put(
+                "client",
+                JSONObject()
+                    .put("clientName", "WEB")
+                    .put("clientVersion", versionFor(WEB))
+                    .put("hl", Locale.getDefault().language.ifEmpty { "es" })
+                    .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
+                    .put("userAgent", WEB_UA),
+            ),
+        )
+        val connection = URL("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+            .openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("User-Agent", WEB_UA)
+            connection.setRequestProperty("Origin", "https://www.youtube.com")
+            connection.setRequestProperty("Referer", "https://www.youtube.com/")
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (connection.responseCode !in 200..299) return null
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            JSONObject(text).optJSONObject("responseContext")
+                ?.optString("visitorData")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
+    private fun versionFor(client: Client): String {
+        if (client.name != "WEB_REMIX" && client.name != "WEB") return client.version
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+            .format(Date())
+        return if (client.name == "WEB_REMIX") "1.$day.01.00" else "2.$day.00.00"
+    }
+
+    private fun clientNameOf(url: String): String? =
+        runCatching { URL(url).query }.getOrNull()?.let { param(it, "c") }
+
+    private fun param(query: String, key: String): String? =
+        query.split('&').firstNotNullOfOrNull { part ->
+            val name = part.substringBefore('=')
+            if (name == key) part.substringAfter('=', "").ifBlank { null } else null
+        }
+}

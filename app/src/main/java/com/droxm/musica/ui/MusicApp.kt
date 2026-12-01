@@ -42,6 +42,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.droxm.musica.MusicViewModel
+import com.droxm.musica.data.DownloadState
+import com.droxm.musica.data.Downloads
+import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -66,7 +69,8 @@ fun MusicApp(vm: MusicViewModel) {
     ) { granted = isGranted() }
     val requestPermissions = {
         val extra = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
-        launcher.launch((listOf(audioPermission) + extra).toTypedArray())
+        val write = if (Build.VERSION.SDK_INT <= 28) listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE) else emptyList()
+        launcher.launch((listOf(audioPermission) + write + extra).toTypedArray())
     }
     LaunchedEffect(Unit) { if (!granted) requestPermissions() }
     // Al volver a la app: revisa el permiso y vuelve a escanear.
@@ -80,6 +84,19 @@ fun MusicApp(vm: MusicViewModel) {
     val player by vm.player.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
     val search by vm.search.collectAsStateWithLifecycle()
+    val onlineSongs by vm.onlineSongs.collectAsStateWithLifecycle()
+    val downloads by Downloads.active.collectAsStateWithLifecycle()
+    val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
+    val downloadStates = remember(downloads, savedDownloads) {
+        buildMap {
+            savedDownloads.keys.forEach { put(it, DownloadState.Done) }
+            putAll(downloads)
+        }
+    }
+    // Cuando termina una descarga, la biblioteca la levanta sin esperar a reabrir.
+    LaunchedEffect(savedDownloads.size) {
+        if (savedDownloads.isNotEmpty()) vm.loadLibrary()
+    }
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -94,8 +111,10 @@ fun MusicApp(vm: MusicViewModel) {
     val libraryList = rememberLazyListState()
     val searchList = rememberLazyListState()
 
-    val current = remember(player.currentId, library.songs) {
-        library.songs.firstOrNull { it.id == player.currentId }
+    val current = remember(player.currentId, library.songs, onlineSongs) {
+        player.currentId?.let { id ->
+            library.songs.firstOrNull { it.id == id } ?: onlineSongs[id]
+        }
     }
     val focus = LocalFocusManager.current
     val open: (String) -> Unit = {
@@ -113,6 +132,11 @@ fun MusicApp(vm: MusicViewModel) {
         playingFrom = from
         focus.clearFocus()
         vm.play(songs, index)
+    }
+    val playOnline: (List<OnlineSong>, Int, String) -> Unit = { results, index, from ->
+        playingFrom = from
+        focus.clearFocus()
+        vm.playOnline(results, index)
     }
 
     BackHandler(enabled = !expanded && (detail != null || tab != Tab.HOME)) {
@@ -169,7 +193,8 @@ fun MusicApp(vm: MusicViewModel) {
                     Tab.LIBRARY -> LibraryScreen(library.songs, library.favorites, libraryList, padding, open)
                     Tab.SEARCH -> SearchScreen(
                         search, library.songs, library.favorites, player.currentId, searchList,
-                        padding, actions, vm::setSearchQuery, vm::retrySearch, play,
+                        padding, actions, downloadStates, vm::setSearchQuery, vm::retrySearch,
+                        play, playOnline, vm::downloadOnline,
                     )
                 }
             }
@@ -202,7 +227,7 @@ fun MusicApp(vm: MusicViewModel) {
             AlertDialog(
                 onDismissRequest = { accountDialog = false },
                 title = { Text(account.name.orEmpty()) },
-                text = { Text("Las búsquedas en YouTube Music se hacen con esta cuenta.") },
+                text = { Text("La cuenta se usa para buscar, reproducir y descargar música online.") },
                 confirmButton = {
                     TextButton({
                         accountDialog = false
@@ -228,7 +253,7 @@ fun MusicApp(vm: MusicViewModel) {
                     song = song,
                     state = player,
                     queue = queue,
-                    library = library.songs,
+                    library = library.songs + onlineSongs.values,
                     from = playingFrom.ifEmpty { song.album },
                     isFavorite = song.id in library.favorites,
                     actions = actions,

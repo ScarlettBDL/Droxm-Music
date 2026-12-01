@@ -1,1 +1,7 @@
-<resources><string name="app_name">Droxm Music</string></resources>
+<resources>
+    <string name="app_name">Droxm Music</string>
+    <string name="download_notification_channel">Descargas</string>
+    <string name="download_notification_title">Descargando música</string>
+    <string name="download_notification_one">1 canción en curso</string>
+    <string name="download_notification_many">%1$d canciones en curso</string>
+</resources>

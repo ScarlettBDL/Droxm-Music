@@ -1,31 +1,25 @@
 package com.droxm.musica.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.droxm.musica.SearchState
+import com.droxm.musica.data.DownloadState
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
@@ -38,12 +32,14 @@ fun SearchScreen(
     listState: LazyListState,
     contentPadding: PaddingValues,
     actions: SongActions,
+    downloads: Map<String, DownloadState>,
     onQuery: (String) -> Unit,
     onRetry: () -> Unit,
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
+    onPlayOnline: (results: List<OnlineSong>, index: Int, from: String) -> Unit,
+    onDownload: (OnlineSong) -> Unit,
 ) {
     var online by rememberSaveable { mutableStateOf(true) }
-    val context = LocalContext.current
     val focus = LocalFocusManager.current
     val needle = state.query.trim()
     val local = remember(songs, needle) {
@@ -78,7 +74,7 @@ fun SearchScreen(
                 ),
             )
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(online, { online = true }, { Text("YouTube Music") })
+                FilterChip(online, { online = true }, { Text("Online") })
                 FilterChip(!online, { online = false }, { Text("En el teléfono") })
             }
             Spacer(Modifier.height(8.dp))
@@ -104,26 +100,45 @@ fun SearchScreen(
             item { Message(error) { Button(onRetry) { Text("Reintentar") } } }
         }
         if (!state.loading && state.answeredQuery == needle && state.results.isEmpty()) {
-            item { Message("No hay resultados en YouTube Music.") }
+            item { Message("No hay resultados online.") }
         }
-        items(state.results, key = { it.videoId }) { song ->
-            TrackRow(song.artworkUrl, song.title, song.subtitle, onClick = { openInYouTubeMusic(context, song) }) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.OpenInNew, "Abrir en YouTube Music",
-                    Modifier.padding(horizontal = 12.dp).size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        itemsIndexed(state.results, key = { _, song -> song.videoId }) { index, song ->
+            TrackRow(
+                song.artworkUrl, song.title, song.subtitle,
+                onClick = { onPlayOnline(state.results, index, "Búsqueda online") },
+            ) {
+                DownloadButton(downloads[song.videoId]) { onDownload(song) }
             }
         }
     }
 }
 
-private fun openInYouTubeMusic(context: Context, song: OnlineSong) {
-    val uri = Uri.parse("https://music.youtube.com/watch")
-        .buildUpon().appendQueryParameter("v", song.videoId).build()
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No hay una app para abrir el enlace.", Toast.LENGTH_SHORT).show()
+/** Estado de descarga del tema: bajar, progreso, listo o reintentar. */
+@Composable
+private fun DownloadButton(state: DownloadState?, onClick: () -> Unit) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    when (state) {
+        is DownloadState.Running -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { state.fraction },
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+            )
+        }
+        DownloadState.Queued -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+        DownloadState.Done -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.DownloadDone, "Descargado", Modifier.size(22.dp), tint = tint)
+        }
+        is DownloadState.Failed -> IconButton(onClick) {
+            Icon(
+                Icons.Rounded.Refresh, "Reintentar descarga",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+        null -> IconButton(onClick) {
+            Icon(Icons.Rounded.Download, "Descargar", tint = tint)
+        }
     }
 }
