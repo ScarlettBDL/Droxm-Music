@@ -159,23 +159,33 @@ object StreamResolver {
     /** googlevideo rechazó la URL: se olvida lo cacheado para que la próxima resuelva de nuevo. */
     fun onPlaybackRefused(url: String, code: Int) {
         cache.clear()
+        if (clientNameOf(url) != null) {
+            demoted[clientFor(url).name] = System.currentTimeMillis() + DEMOTE_MS
+        }
         // Un visitante marcado como bot es una causa posible; se pide otro.
         visitorId = null
         visitorTried = false
     }
 
+    /** Clientes cuya URL googlevideo rechazó hace poco: van al final un rato. */
+    private val demoted = ConcurrentHashMap<String, Long>()
+    private const val DEMOTE_MS = 5 * 60 * 1000L
+
     private fun clients(): List<Client> {
-        // ANDROID_VR es el que entrega URL directa sin PoToken; los demás son
-        // respaldo. WEB_REMIX solo se intenta con sesión, que es cuando puede
-        // aportar la calidad de la cuenta.
+        // Con sesión se prueba primero WEB_REMIX (usa la cookie y la calidad de la
+        // cuenta); sin sesión arrancan los nativos, que no necesitan PoToken. En
+        // ambos casos, si uno falla o devuelve algo que googlevideo rechaza, se
+        // sigue con el resto de la lista.
         val list = mutableListOf<Client>()
+        if (session != null) list += WEB_REMIX
         list += ANDROID_VR
         list += ANDROID_MUSIC
         list += IOS
         list += ANDROID
-        if (session != null) list += WEB_REMIX
         list += WEB
-        return list
+        val now = System.currentTimeMillis()
+        val (bad, good) = list.partition { (demoted[it.name] ?: 0L) > now }
+        return good + bad
     }
 
     private fun ask(client: Client, videoId: String): ResolvedStream? {
