@@ -4,9 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -113,32 +111,3 @@ private fun LibraryLink(title: String, count: Int, artwork: Any?, onClick: () ->
     }
 }
 
-@Composable
-fun DetailScreen(
-    title: String,
-    songs: List<Song>,
-    favorites: Set<Long>,
-    currentId: Long?,
-    contentPadding: PaddingValues,
-    actions: SongActions,
-    onBack: () -> Unit,
-    onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
-) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item {
-            IconButton(onBack, Modifier.padding(8.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver")
-            }
-            ScreenTitle(title)
-            Spacer(Modifier.height(16.dp))
-        }
-        if (songs.isEmpty()) item { Message("Esta lista está vacía.") }
-        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            TrackRow(
-                song.artwork, song.title, song.artist,
-                onClick = { onPlay(songs, index, title) },
-                isCurrent = song.id == currentId,
-            ) { SongMenu(song, song.id in favorites, actions) }
-        }
-    }
-}

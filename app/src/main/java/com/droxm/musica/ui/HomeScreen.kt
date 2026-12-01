@@ -117,11 +117,11 @@ fun HomeScreen(
                         items(recents.chunked(4), key = { it.first().id }) { column ->
                             Column(Modifier.width(columnWidth)) {
                                 column.forEach { song ->
-                                    TrackRow(
-                                        song.artwork, song.title, song.artist,
+                                    SongRow(
+                                        song, song.id in favorites, actions,
                                         onClick = { onPlay(recents, recents.indexOf(song), "Recientes") },
                                         isCurrent = song.id == currentId,
-                                    ) { SongMenu(song, song.id in favorites, actions) }
+                                    )
                                 }
                             }
                         }

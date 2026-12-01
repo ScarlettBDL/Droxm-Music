@@ -5,6 +5,9 @@ Reproductor para Android (Kotlin, Compose, Media3). Android 8.0 o superior.
 ## Funciones
 
 - Biblioteca local desde MediaStore, con carátulas y búsqueda.
+- Páginas de álbum y artista con botones de reproducir y aleatorio.
+- Menú por canción (también manteniendo apretado) y gestos: deslizar el mini
+  reproductor o la carátula cambia de tema; deslizar el mini hacia arriba lo abre.
 - Búsqueda online (catálogo de YouTube Music) y reproducción **dentro de la app**:
   tocar un resultado ya no abre YouTube Music.
 - Descarga de los resultados online a `Music/Droxm`, con título, artista, álbum y

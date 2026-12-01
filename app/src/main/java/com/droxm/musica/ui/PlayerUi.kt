@@ -12,6 +12,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,9 +73,21 @@ private val Dim = Color(0x99FFFFFF)
 
 @Composable
 fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () -> Unit) {
+    val open by rememberUpdatedState(onOpen)
     Row(
         Modifier
             .fillMaxWidth()
+            .swipeToSkip(onNext = vm::next, onPrevious = vm::previous)
+            .pointerInput(Unit) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (total < -32.dp.toPx()) open() },
+                ) { change, amount ->
+                    change.consume()
+                    total += amount
+                }
+            }
             .clip(CircleShape)
             .background(GlassColor)
             .border(1.dp, GlassBorder, CircleShape)
@@ -137,6 +153,7 @@ fun NowPlaying(
                     Modifier
                         .fillMaxWidth()
                         .height(artHeight)
+                        .swipeToSkip(onNext = vm::next, onPrevious = vm::previous)
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
@@ -220,13 +237,53 @@ fun NowPlaying(
                     state = state,
                     vm = vm,
                     queueOpen = showQueue,
-                    onArtist = { actions.openArtist(song.artist) },
+                    onArtist = if (song.isLocal) ({ actions.openArtist(song.artist) }) else null,
                     onQueue = { showQueue = !showQueue },
                 )
                 Spacer(Modifier.height(2.dp))
             }
         }
     }
+}
+
+/**
+ * Deslizar de costado pasa de tema. El elemento acompaña un poco al dedo,
+ * como pista, y vuelve a su lugar con un resorte.
+ */
+@Composable
+private fun Modifier.swipeToSkip(onNext: () -> Unit, onPrevious: () -> Unit): Modifier {
+    val next by rememberUpdatedState(onNext)
+    val previous by rememberUpdatedState(onPrevious)
+    var dragged by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val offset by animateFloatAsState(
+        targetValue = dragged * 0.35f,
+        animationSpec = if (dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "swipeOffset",
+    )
+    return this
+        .pointerInput(Unit) {
+            val threshold = 72.dp.toPx()
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    dragged = 0f
+                    dragging = true
+                },
+                onDragEnd = {
+                    if (dragged <= -threshold) next() else if (dragged >= threshold) previous()
+                    dragging = false
+                    dragged = 0f
+                },
+                onDragCancel = {
+                    dragging = false
+                    dragged = 0f
+                },
+            ) { change, amount ->
+                change.consume()
+                dragged += amount
+            }
+        }
+        .graphicsLayer { translationX = offset }
 }
 
 /** Título y artista del tema actual, con favorito y menú. */
@@ -254,16 +311,18 @@ private fun SongHeader(
                 fontSize = if (showArtwork) 15.sp else 20.sp, color = Dim,
             )
         }
-        IconButton(
-            { vm.toggleFavorite(song.id) },
-            Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
-        ) {
-            Icon(
-                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-            )
+        if (song.isLocal) {
+            IconButton(
+                { vm.toggleFavorite(song.id) },
+                Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                )
+            }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         SongMenu(
             song, isFavorite, actions,
             Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
@@ -487,7 +546,7 @@ private fun BottomActions(
     state: PlayerState,
     vm: MusicViewModel,
     queueOpen: Boolean,
-    onArtist: () -> Unit,
+    onArtist: (() -> Unit)?,
     onQueue: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -514,8 +573,10 @@ private fun BottomActions(
                     PillButton(Icons.Rounded.AllInclusive, "Reproducción infinita", state.autoplay, vm::toggleAutoplay)
                 } else {
                     PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
-                    PillDivider()
-                    PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                    if (onArtist != null) {
+                        PillDivider()
+                        PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                    }
                 }
             }
         }
