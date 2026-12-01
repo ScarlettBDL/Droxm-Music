@@ -3,7 +3,6 @@ package com.droxm.musica.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +80,7 @@ fun TitleBlock(
 }
 
 /** Fila de lista: carátula, textos y un elemento opcional al final. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
     artwork: Any?,
@@ -89,12 +89,13 @@ fun TrackRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isCurrent: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 20.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -127,46 +128,6 @@ fun AlbumCard(
         TitleBlock(title, subtitle, Modifier.padding(top = 8.dp), isCurrent)
     }
 }
-
-/** Menú de tres puntos de un tema. */
-@Composable
-fun SongMenu(
-    song: Song,
-    isFavorite: Boolean,
-    actions: SongActions,
-    modifier: Modifier = Modifier,
-    horizontal: Boolean = false,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton({ open = true }, modifier) {
-            Icon(
-                if (horizontal) Icons.Rounded.MoreHoriz else Icons.Rounded.MoreVert,
-                "Más opciones",
-                tint = tint,
-            )
-        }
-        DropdownMenu(open, { open = false }) {
-            listOf<Pair<String, () -> Unit>>(
-                (if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos") to
-                    { actions.toggleFavorite(song) },
-                "Reproducir a continuación" to { actions.playNext(song) },
-                "Ir al artista" to { actions.openArtist(song.artist) },
-                "Ir al álbum" to { actions.openAlbum(song) },
-            ).forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
-            }
-        }
-    }
-}
-
-class SongActions(
-    val toggleFavorite: (Song) -> Unit,
-    val playNext: (Song) -> Unit,
-    val openArtist: (String) -> Unit,
-    val openAlbum: (Song) -> Unit,
-)
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {

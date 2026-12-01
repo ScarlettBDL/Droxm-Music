@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -150,8 +151,11 @@ fun MusicApp(vm: MusicViewModel) {
         val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val padding = PaddingValues(bottom = barsPadding + 8.dp)
 
-        Box(Modifier.fillMaxSize().padding(top = statusBar)) {
-            val openDetail = detail
+        val openDetail = detail
+        // Las páginas de detalle dibujan por debajo de la barra de estado.
+        val showsDetail = openDetail != null && (granted || tab == Tab.SEARCH)
+
+        Box(Modifier.fillMaxSize().padding(top = if (showsDetail) 0.dp else statusBar)) {
             // La búsqueda online funciona aunque no haya permiso para leer música.
             if (!granted && tab != Tab.SEARCH) {
                 Message("Necesito permiso para leer la música de tu celular.", Modifier.align(Alignment.Center)) {
@@ -167,11 +171,14 @@ fun MusicApp(vm: MusicViewModel) {
                     }) { Text("Abrir ajustes") }
                 }
             } else if (openDetail != null) {
-                val songs = Detail.songs(openDetail, library.songs, library.favorites)
-                DetailScreen(
-                    Detail.title(openDetail, songs), songs, library.favorites, player.currentId,
-                    padding, actions, onBack = { detail = null }, onPlay = play,
-                )
+                // key: cada página arranca con su propio scroll.
+                key(openDetail) {
+                    DetailScreen(
+                        openDetail, Detail.songs(openDetail, library.songs, library.favorites),
+                        library.favorites, player.currentId, padding, actions,
+                        onBack = { detail = null }, onPlay = play,
+                    )
+                }
             } else if (tab != Tab.SEARCH && library.loading && library.songs.isEmpty()) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
@@ -180,6 +187,10 @@ fun MusicApp(vm: MusicViewModel) {
                         if (library.songs.isEmpty()) {
                             Message("No encontré música en el celular.", Modifier.align(Alignment.Center)) {
                                 Button(vm::loadLibrary) { Text("Volver a escanear") }
+                                // Sin música local no se ve el inicio, así que la cuenta queda acá.
+                                TextButton({ if (account.name == null) loggingIn = true else accountDialog = true }) {
+                                    Text(account.name ?: "Iniciar sesión")
+                                }
                             }
                         } else {
                             HomeScreen(
@@ -201,6 +212,17 @@ fun MusicApp(vm: MusicViewModel) {
             library.error?.let {
                 Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             }
+        }
+
+        if (!showsDetail && (granted || tab == Tab.SEARCH)) {
+            val list = when (tab) {
+                Tab.HOME -> homeList
+                Tab.EXPLORE -> exploreList
+                Tab.LIBRARY -> libraryList
+                Tab.SEARCH -> searchList
+            }
+            val collapsed by rememberScrolledPast(list, if (tab == Tab.SEARCH) 48.dp else 110.dp)
+            CollapsingBar(if (tab == Tab.HOME) "Escuchar ahora" else tab.label, collapsed)
         }
 
         Column(
@@ -253,7 +275,7 @@ fun MusicApp(vm: MusicViewModel) {
                     song = song,
                     state = player,
                     queue = queue,
-                    library = library.songs + onlineSongs.values,
+                    library = remember(library.songs, onlineSongs) { library.songs + onlineSongs.values },
                     from = playingFrom.ifEmpty { song.album },
                     isFavorite = song.id in library.favorites,
                     actions = actions,
@@ -279,7 +301,7 @@ fun MusicApp(vm: MusicViewModel) {
 
 @Composable
 private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .clip(CircleShape)
@@ -287,20 +309,26 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
             .border(1.dp, GlassBorder, CircleShape)
             .padding(5.dp),
     ) {
-        Tab.entries.forEach { tab ->
-            val active = tab == selected
-            val color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(if (active) Color(0x1FFFFFFF) else Color.Transparent)
-                    .selectable(active, role = Role.Tab) { onSelect(tab) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(tab.icon, null, tint = color)
-                Text(tab.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        SlidingSelection(selected.ordinal, Tab.entries.size, Modifier.matchParentSize())
+        Row(Modifier.fillMaxWidth()) {
+            Tab.entries.forEach { tab ->
+                val active = tab == selected
+                val color by animateColorAsState(
+                    if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "tabColor",
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .selectable(active, role = Role.Tab) { onSelect(tab) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(tab.icon, null, tint = color)
+                    Text(tab.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
     }

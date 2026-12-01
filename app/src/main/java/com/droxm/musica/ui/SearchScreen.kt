@@ -85,11 +85,11 @@ fun SearchScreen(
         if (!online) {
             if (local.isEmpty()) item { Message("No hay resultados en el teléfono.") }
             itemsIndexed(local, key = { _, song -> song.id }) { index, song ->
-                TrackRow(
-                    song.artwork, song.title, song.artist,
+                SongRow(
+                    song, song.id in favorites, actions,
                     onClick = { onPlay(local, index, "Búsqueda") },
                     isCurrent = song.id == currentId,
-                ) { SongMenu(song, song.id in favorites, actions) }
+                )
             }
             return@LazyColumn
         }
