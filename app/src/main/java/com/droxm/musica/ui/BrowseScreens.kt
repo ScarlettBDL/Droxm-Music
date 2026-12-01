@@ -1,18 +1,21 @@
 package com.droxm.musica.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.droxm.musica.Load
+import com.droxm.musica.data.Shelf
 import com.droxm.musica.data.Song
 
-/** Listas que se abren por encima de una pestaña. Se guardan como texto "tipo:clave". */
+/** Listas locales que se abren desde "Local". Se guardan como texto "tipo:clave". */
 object Detail {
     const val ALL = "all:"
     const val FAVORITES = "fav:"
@@ -37,77 +40,60 @@ object Detail {
     }
 }
 
-/** Álbumes de la biblioteca, en una grilla de dos columnas. */
-@Composable
-fun ExploreScreen(
-    songs: List<Song>,
-    listState: LazyListState,
-    contentPadding: PaddingValues,
-    onOpen: (String) -> Unit,
-) {
-    val albums = remember(songs) {
-        songs.distinctBy { it.artwork }.sortedBy { it.album.lowercase() }.chunked(2)
-    }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
-        item {
-            Spacer(Modifier.height(72.dp))
-            ScreenTitle("Explorar")
-            SectionTitle("Álbumes")
-        }
-        if (albums.isEmpty()) item { Message("No encontré música en el celular.") }
-        items(albums, key = { it.first().id }) { pair ->
-            Row(
-                Modifier.padding(horizontal = 20.dp).padding(bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                pair.forEach { song ->
-                    AlbumCard(
-                        song.artwork, song.album.ifEmpty { "Sin álbum" }, song.artist,
-                        onClick = { onOpen(Detail.album(song)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
+enum class LibrarySource(val label: String) { ONLINE("YouTube Music"), LOCAL("Local") }
 
+/**
+ * La biblioteca separa la cuenta de YouTube Music de la música del teléfono.
+ * Los archivos locales solo aparecen del lado "Local", que dibuja [local].
+ */
 @Composable
 fun LibraryScreen(
-    songs: List<Song>,
-    favorites: Set<Long>,
+    source: LibrarySource,
+    onSource: (LibrarySource) -> Unit,
+    online: Load<List<Shelf>>,
+    accountName: String?,
     listState: LazyListState,
     contentPadding: PaddingValues,
-    onOpen: (String) -> Unit,
+    actions: CatalogActions,
+    onAccount: () -> Unit,
+    onLoadOnline: () -> Unit,
+    onRetryOnline: () -> Unit,
+    local: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    val artists = remember(songs) {
-        songs.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.toList()
-    }
+    LaunchedEffect(accountName, source) { if (source == LibrarySource.ONLINE) onLoadOnline() }
+
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
-            Spacer(Modifier.height(72.dp))
-            ScreenTitle("Biblioteca")
-            Spacer(Modifier.height(16.dp))
-            LibraryLink("Canciones", songs.size, songs.firstOrNull()?.artwork) { onOpen(Detail.ALL) }
-            val liked = songs.filter { it.id in favorites }
-            LibraryLink("Favoritos", liked.size, liked.firstOrNull()?.artwork) { onOpen(Detail.FAVORITES) }
-            SectionTitle("Artistas")
+            ScreenHeader("Biblioteca", accountName, onAccount)
+            Spacer(Modifier.height(8.dp))
+            Pills(LibrarySource.entries, source, { it.label }, onSource)
+            Spacer(Modifier.height(8.dp))
         }
-        items(artists, key = { it.key }) { (name, tracks) ->
-            LibraryLink(name, tracks.size, tracks.first().artwork) { onOpen(Detail.artist(name)) }
+        if (source == LibrarySource.LOCAL) {
+            local()
+        } else if (accountName == null) {
+            item {
+                SignInBanner(onAccount)
+                Message("Iniciá sesión para ver tus playlists, álbumes y artistas guardados.")
+            }
+        } else {
+            item {
+                LinkRow(Icons.Rounded.Favorite, "Canciones que te gustan") { actions.openPage("VLLM", null) }
+                LinkRow(Icons.Rounded.History, "Historial") { actions.openPage("FEmusic_history", null) }
+            }
+            shelfItems(online.data.orEmpty(), actions)
+            loadStatus(online.loading, online.error, onRetryOnline)
         }
     }
 }
 
 @Composable
-private fun LibraryLink(title: String, count: Int, artwork: Any?, onClick: () -> Unit) {
-    TrackRow(artwork, title, if (count == 1) "1 canción" else "$count canciones", onClick) {
-        Icon(
-            Icons.Rounded.ChevronRight, null,
-            Modifier.padding(end = 12.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(Icons.Rounded.ChevronRight, null) },
+        modifier = Modifier.padding(horizontal = 4.dp).clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+    )
 }
-

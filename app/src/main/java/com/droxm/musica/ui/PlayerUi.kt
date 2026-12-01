@@ -237,7 +237,8 @@ fun NowPlaying(
                     state = state,
                     vm = vm,
                     queueOpen = showQueue,
-                    onArtist = if (song.isLocal) ({ actions.openArtist(song.artist) }) else null,
+                    onArtist = { actions.openArtist(song) },
+                    canAutoplay = song.isLocal,
                     onQueue = { showQueue = !showQueue },
                 )
                 Spacer(Modifier.height(2.dp))
@@ -546,7 +547,8 @@ private fun BottomActions(
     state: PlayerState,
     vm: MusicViewModel,
     queueOpen: Boolean,
-    onArtist: (() -> Unit)?,
+    onArtist: () -> Unit,
+    canAutoplay: Boolean,
     onQueue: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -569,14 +571,15 @@ private fun BottomActions(
                         state.repeatMode != Player.REPEAT_MODE_OFF,
                         vm::cycleRepeat,
                     )
-                    PillDivider()
-                    PillButton(Icons.Rounded.AllInclusive, "Reproducción infinita", state.autoplay, vm::toggleAutoplay)
+                    // La reproducción infinita se arma con la música del teléfono.
+                    if (canAutoplay) {
+                        PillDivider()
+                        PillButton(Icons.Rounded.AllInclusive, "Reproducción infinita", state.autoplay, vm::toggleAutoplay)
+                    }
                 } else {
                     PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
-                    if (onArtist != null) {
-                        PillDivider()
-                        PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
-                    }
+                    PillDivider()
+                    PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
                 }
             }
         }

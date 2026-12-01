@@ -74,7 +74,7 @@ fun DetailScreen(
                         songs.firstOrNull()?.artwork, title, credit, meta,
                         onCredit = songs.firstOrNull()
                             ?.takeIf { credit == it.artist }
-                            ?.let { song -> { actions.openArtist(song.artist) } },
+                            ?.let { song -> { actions.openArtist(song) } },
                     )
                 }
                 if (songs.isNotEmpty()) {
@@ -101,7 +101,7 @@ fun DetailScreen(
 }
 
 @Composable
-private fun SleeveHeader(
+fun SleeveHeader(
     artwork: Any?,
     title: String,
     credit: String?,
@@ -148,7 +148,7 @@ private fun SleeveHeader(
 }
 
 @Composable
-private fun BleedHeader(artwork: Any?, title: String, meta: String) {
+fun BleedHeader(artwork: Any?, title: String, meta: String) {
     Box(Modifier.fillMaxWidth().aspectRatio(1.05f)) {
         AsyncImage(
             artwork, null,
@@ -180,7 +180,7 @@ private fun BleedHeader(artwork: Any?, title: String, meta: String) {
 
 /** Botón en forma de píldora; [filled] marca la acción principal. */
 @Composable
-private fun ActionPill(
+fun ActionPill(
     icon: ImageVector,
     label: String,
     filled: Boolean,
