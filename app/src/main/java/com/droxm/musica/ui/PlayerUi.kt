@@ -16,7 +16,6 @@ import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.rememberCoroutineScope
-import coil.size.Size
 import coil.transform.Transformation
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Spring
@@ -524,7 +523,7 @@ private object SoftBlur : Transformation {
 
     override val cacheKey = "softBlur:$WIDTH:$RADIUS:$PASSES"
 
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+    override suspend fun transform(input: Bitmap, size: coil.size.Size): Bitmap {
         val source = if (input.config == Bitmap.Config.HARDWARE) input.copy(Bitmap.Config.ARGB_8888, false) else input
         val height = (WIDTH * source.height / source.width.toFloat()).toInt().coerceAtLeast(8)
         val small = Bitmap.createScaledBitmap(source, WIDTH, height, true)
