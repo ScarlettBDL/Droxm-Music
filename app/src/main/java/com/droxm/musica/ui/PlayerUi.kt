@@ -13,7 +13,16 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.rememberCoroutineScope
 import coil.transform.Transformation
@@ -118,12 +127,16 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
         TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
         IconButton(vm::previous) { Icon(Icons.Rounded.FastRewind, "Anterior", Modifier.size(32.dp)) }
         IconButton(vm::togglePlay) {
-            Crossfade(state.isPlaying, animationSpec = tween(160), label = "playPause") { playing ->
-                Icon(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (playing) "Pausar" else "Reproducir",
-                    Modifier.size(32.dp),
-                )
+            val mode = if (state.buffering) 2 else if (state.isPlaying) 1 else 0
+            Crossfade(mode, animationSpec = tween(160), label = "playPause") { m ->
+                when (m) {
+                    2 -> CircularProgressIndicator(
+                        Modifier.size(26.dp).semantics { contentDescription = "Cargando" },
+                        strokeWidth = 3.dp,
+                    )
+                    1 -> Icon(Icons.Rounded.Pause, "Pausar", Modifier.size(32.dp))
+                    else -> Icon(Icons.Rounded.PlayArrow, "Reproducir", Modifier.size(32.dp))
+                }
             }
         }
         IconButton(vm::next) { Icon(Icons.Rounded.FastForward, "Siguiente", Modifier.size(32.dp)) }
@@ -150,6 +163,7 @@ fun NowPlaying(
     val duration = state.durationMs.coerceAtLeast(1).toFloat()
     val position = drag?.let { (it * duration).toLong() } ?: state.positionMs
 
+    val context = LocalContext.current
     // Al arrastrar hacia abajo el reproductor acompaña al dedo; si se suelta cerca vuelve solo.
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -175,12 +189,15 @@ fun NowPlaying(
     ) {
         Backdrop(song)
 
-        if (!showQueue) {
+        Crossfade(showQueue, Modifier.fillMaxSize(), animationSpec = tween(300), label = "queueArt") { queueShown ->
+        if (!queueShown) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // En pantallas bajas o apaisadas la carátula se achica para que entren los controles.
                 val artHeight = minOf(maxWidth, maxHeight * 0.48f)
-                AsyncImage(
-                    song.artwork, null,
+                val hiRes = remember(song.artwork) {
+                    ImageRequest.Builder(context).data(highRes(song.artwork, 1200)).crossfade(350).build()
+                }
+                Box(
                     Modifier
                         .fillMaxWidth()
                         .height(artHeight)
@@ -194,11 +211,15 @@ fun NowPlaying(
                                 blendMode = BlendMode.DstIn,
                             )
                         },
-                    contentScale = ContentScale.Crop,
-                )
+                ) {
+                    // Primero la chica, que ya está lista; encima, la grande cuando llega.
+                    AsyncImage(song.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    AsyncImage(hiRes, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
             }
         } else {
             Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+        }
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -213,7 +234,17 @@ fun NowPlaying(
                     Box(Modifier.size(48.dp, 6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))
                 }
 
-                if (showQueue) {
+                AnimatedContent(
+                    showQueue,
+                    Modifier.fillMaxWidth().weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 10 })
+                            .togetherWith(fadeOut(tween(150)))
+                    },
+                    label = "queueContent",
+                ) { queueShown ->
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (queueShown) {
                     SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
                     QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
                 } else {
@@ -227,6 +258,8 @@ fun NowPlaying(
                     }
                     Spacer(Modifier.weight(1f))
                     SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp))
+                }
+                }
                 }
 
                 // Separación entre el título (o la cola) y la barra de posición.
@@ -253,11 +286,7 @@ fun NowPlaying(
                 Spacer(Modifier.height(22.dp * scale))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                     TransportButton(Icons.Rounded.FastRewind, "Anterior", 56.dp, vm::previous)
-                    TransportButton(
-                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (state.isPlaying) "Pausar" else "Reproducir",
-                        68.dp, vm::togglePlay,
-                    )
+                    PlayButton(state, 68.dp, vm::togglePlay)
                     TransportButton(Icons.Rounded.FastForward, "Siguiente", 56.dp, vm::next)
                 }
                 Spacer(Modifier.height(36.dp * scale))
@@ -407,6 +436,8 @@ private fun QueueList(
             // Con aleatorio activado el orden lo decide el reproductor: no se puede arrastrar.
             QueueRow(
                 song,
+                // Sin animar la posición: el arrastre ya mueve la fila a mano.
+                modifier = Modifier.animateItem(placementSpec = null),
                 onClick = { vm.playAt(entry.index) },
                 onRemove = { vm.removeFromQueue(entry.index) },
                 onDragged = if (state.shuffle) null else { rows ->
@@ -432,6 +463,7 @@ private fun QueueLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun QueueRow(
     song: Song,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onDragged: ((rows: Int) -> Unit)? = null,
@@ -441,7 +473,7 @@ private fun QueueRow(
     var height by remember { mutableIntStateOf(1) }
     val dragged by rememberUpdatedState(onDragged)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .onSizeChanged { height = it.height }
             .zIndex(if (offset != 0f) 1f else 0f)
@@ -488,6 +520,11 @@ private fun QueueRow(
 @Composable
 private fun Backdrop(song: Song) {
     val context = LocalContext.current
+    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) }) }
+    // Deriva muy lenta: las manchas de color se mueven y el fondo no queda estático.
+    val drift by rememberInfiniteTransition(label = "drift").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse), label = "driftValue",
+    )
     Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(700), label = "backdrop") { art ->
         // El desenfoque se hace una sola vez sobre una imagen chiquita y queda en caché.
         val soft = remember(art) {
@@ -495,18 +532,26 @@ private fun Backdrop(song: Song) {
                 .transformations(SoftBlur).build()
         }
         AsyncImage(
-            soft, null, Modifier.fillMaxSize(),
+            soft, null,
+            Modifier.fillMaxSize().graphicsLayer {
+                val zoom = 1.45f + 0.15f * drift
+                scaleX = zoom
+                scaleY = zoom
+                translationX = (drift - 0.5f) * 140.dp.toPx()
+                translationY = (0.5f - drift) * 100.dp.toPx()
+            },
             contentScale = ContentScale.Crop,
             filterQuality = FilterQuality.High,
+            colorFilter = vivid,
         )
     }
-    // Oscurece parejo y un poco más abajo, donde van los controles.
+    // Poco oscurecimiento: solo lo justo para que se lea el texto, más abajo donde van los controles.
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
-                0f to Color(0x55000000),
-                0.5f to Color(0x66000000),
-                1f to Color(0xB3000000),
+                0f to Color(0x14000000),
+                0.5f to Color(0x2E000000),
+                1f to Color(0x66000000),
             )
         )
     )
@@ -517,8 +562,8 @@ private fun Backdrop(song: Song) {
  * (parecido a un gaussiano). Al estirarla queda un degradado suave, sin manchas ni cuadritos.
  */
 private object SoftBlur : Transformation {
-    private const val WIDTH = 40
-    private const val RADIUS = 4
+    private const val WIDTH = 28
+    private const val RADIUS = 3
     private const val PASSES = 3
 
     override val cacheKey = "softBlur:$WIDTH:$RADIUS:$PASSES"
@@ -561,6 +606,23 @@ private object SoftBlur : Transformation {
                 r += (inn shr 16 and 0xFF) - (out shr 16 and 0xFF)
                 g += (inn shr 8 and 0xFF) - (out shr 8 and 0xFF)
                 b += (inn and 0xFF) - (out and 0xFF)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayButton(state: PlayerState, size: Dp, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(88.dp)) {
+        val mode = if (state.buffering) 2 else if (state.isPlaying) 1 else 0
+        Crossfade(mode, animationSpec = tween(180), label = "playMode") { m ->
+            when (m) {
+                2 -> CircularProgressIndicator(
+                    Modifier.size(size * 0.8f).semantics { contentDescription = "Cargando" },
+                    color = Color.White, strokeWidth = 4.dp, trackColor = Color(0x33FFFFFF),
+                )
+                1 -> Icon(Icons.Rounded.Pause, "Pausar", Modifier.size(size), tint = Color.White)
+                else -> Icon(Icons.Rounded.PlayArrow, "Reproducir", Modifier.size(size), tint = Color.White)
             }
         }
     }

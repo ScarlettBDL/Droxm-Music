@@ -27,6 +27,13 @@ import coil.request.ImageRequest
 import com.droxm.musica.data.Song
 
 /** Carátula con una nota de fondo, visible si el tema no tiene imagen. */
+/** Pide la misma carátula de YouTube a otro tamaño; lo que no es de YouTube queda igual. */
+fun highRes(model: Any?, px: Int): Any? {
+    val text = model?.toString() ?: return model
+    val size = Regex("=w\\d+-h\\d+")
+    return if (text.startsWith("http") && size.containsMatchIn(text)) text.replace(size, "=w$px-h$px") else model
+}
+
 @Composable
 fun Artwork(model: Any?, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
     val shape = RoundedCornerShape(corner)
