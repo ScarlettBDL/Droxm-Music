@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 data class PlayerState(
     val currentId: Long? = null,
     val isPlaying: Boolean = false,
+    /** Cargando: resolviendo el tema, llenando el búfer o saltando a otra posición. */
+    val buffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val shuffle: Boolean = false,
@@ -153,7 +155,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch {
             while (isActive) {
-                if (controller?.isPlaying == true) sync()
+                if (controller?.isPlaying == true || controller?.playbackState == Player.STATE_BUFFERING) sync()
                 delay(500)
             }
         }
@@ -164,6 +166,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _player.value = PlayerState(
             currentId = c.currentMediaItem?.mediaId?.toLongOrNull(),
             isPlaying = c.isPlaying,
+            buffering = c.playbackState == Player.STATE_BUFFERING,
             positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = c.duration.coerceAtLeast(0), // TIME_UNSET es negativo
             shuffle = c.shuffleModeEnabled,

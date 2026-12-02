@@ -43,7 +43,7 @@ object CatalogParser {
     private fun first(node: Any?, key: String): JSONObject? = findAll(node, key).firstOrNull()
 
     /** La miniatura más grande, pedida a un tamaño que se vea nítido. */
-    private fun artwork(node: Any?, size: Int = 400): String? {
+    private fun artwork(node: Any?, size: Int = 480): String? {
         val list = (node as? JSONObject)?.let { findThumbnails(it) } ?: return null
         val url = list.optJSONObject(list.length() - 1)?.optString("url").orEmpty()
         if (url.isEmpty()) return null
@@ -119,7 +119,7 @@ object CatalogParser {
             val runs = column.runs()
             if (runs.isEmpty()) emptyList() else runs + JSONObject().put("text", " $SEP ")
         }.dropLast(1)
-        val image = artwork(row.obj("thumbnail"), 226) ?: art
+        val image = artwork(row.obj("thumbnail"), 300) ?: art
 
         val browse = row.obj("navigationEndpoint", "browseEndpoint")
         if (browse != null) {
@@ -271,7 +271,7 @@ object CatalogParser {
             ?: first(root, "musicDetailHeaderRenderer")
             ?: first(root.obj("header"), "musicHeaderRenderer")
         val title = header.obj("title").text()
-        val image = artwork(header?.obj("thumbnail") ?: header?.obj("foregroundThumbnail"), 720)
+        val image = artwork(header?.obj("thumbnail") ?: header?.obj("foregroundThumbnail"), 1080)
         val owner = header.obj("straplineTextOne").text()
         val isArtist = artistHeader != null || browseId.startsWith("UC")
         val description = header.obj("description").text().ifEmpty {
