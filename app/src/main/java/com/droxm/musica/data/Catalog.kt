@@ -78,11 +78,57 @@ object Catalog {
         YouTubeMusic.request(path, session, fill)
     }
 
-    private suspend fun browse(id: String, params: String?, session: Session?): JSONObject =
-        call("browse", session) {
+    private var dir: java.io.File? = null
+
+    /** Carpeta donde se guardan las últimas respuestas, para abrir al instante. */
+    fun init(cacheDir: java.io.File) {
+        dir = java.io.File(cacheDir, "catalog").apply { mkdirs() }
+    }
+
+    private fun cacheFile(id: String, params: String?, session: Session?): java.io.File? {
+        val owner = (session?.dataSyncId ?: session?.name ?: "anon").hashCode().toString(16)
+        return dir?.let { java.io.File(it, "${owner}_${(id + params.orEmpty()).hashCode().toString(16)}.json") }
+    }
+
+    private suspend fun readCache(id: String, params: String?, session: Session?, maxAgeMs: Long): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val file = cacheFile(id, params, session) ?: return@withContext null
+            if (!file.exists() || (maxAgeMs > 0 && System.currentTimeMillis() - file.lastModified() > maxAgeMs)) {
+                return@withContext null
+            }
+            try { JSONObject(file.readText()) } catch (e: Exception) { null }
+        }
+
+    /** Con [maxAgeMs] > 0 se usa lo guardado si es más nuevo que eso; con 0 siempre se pide de nuevo. */
+    private suspend fun browse(
+        id: String,
+        params: String?,
+        session: Session?,
+        maxAgeMs: Long = 0,
+    ): JSONObject {
+        if (maxAgeMs > 0) readCache(id, params, session, maxAgeMs)?.let { return it }
+        val response = call("browse", session) {
             put("browseId", id)
             if (params != null) put("params", params)
         }
+        withContext(Dispatchers.IO) {
+            try { cacheFile(id, params, session)?.writeText(response.toString()) } catch (e: Exception) { }
+        }
+        return response
+    }
+
+    /** Lo último guardado del inicio, aunque sea viejo; null si no hay. */
+    suspend fun cachedHome(session: Session?): Feed? =
+        readCache("FEmusic_home", null, session, 0)?.let {
+            CatalogParser.feed(it).let { feed -> feed.copy(shelves = feed.shelves.withoutVideos()) }
+        }
+
+    suspend fun cachedExplore(session: Session?): ExplorePage? {
+        val main = readCache("FEmusic_explore", null, session, 0) ?: return null
+        val moods = readCache("FEmusic_moods_and_genres", null, session, 0)
+            ?.let { runCatching { CatalogParser.moods(it) }.getOrNull() }.orEmpty()
+        return ExplorePage(CatalogParser.feed(main).shelves.withoutVideos(), moods)
+    }
 
     /**
      * Los estantes de videos traen miniaturas que sube cualquiera y que no se pueden
@@ -114,11 +160,11 @@ object Catalog {
     }
 
     suspend fun shelves(browseId: String, session: Session?): List<Shelf> =
-        CatalogParser.feed(browse(browseId, null, session)).shelves
+        CatalogParser.feed(browse(browseId, null, session, maxAgeMs = 5 * 60_000)).shelves
 
     suspend fun page(browseId: String, params: String?, session: Session?): CatalogPage =
         // En la biblioteca los artistas llevan el prefijo "MPLA"; la página real es la del canal.
-        browseId.removePrefix("MPLA").let { id -> CatalogParser.page(browse(id, params, session), id) }
+        browseId.removePrefix("MPLA").let { id -> CatalogParser.page(browse(id, params, session, maxAgeMs = 15 * 60_000), id) }
 
     suspend fun search(query: String, filter: SearchFilter, session: Session?): List<Shelf> {
         val response = call("search", session) {

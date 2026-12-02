@@ -84,6 +84,9 @@ class CatalogStore(
     private var suggestJob: Job? = null
     private val pageJobs = mutableMapOf<String, Job>()
 
+    /** Las últimas búsquedas, para repetirlas sin pedir otra vez. Se vacía al cambiar de cuenta. */
+    private val searchMemo = LinkedHashMap<String, List<Shelf>>()
+
     private fun failure(e: Exception) =
         "No se pudo cargar. Revisá la conexión y probá de nuevo. (${e.message})"
 
@@ -95,6 +98,12 @@ class CatalogStore(
         _home.update { it.copy(loading = true, loadingMore = false, error = null) }
         homeJob = scope.launch {
             try {
+                // Primero lo último que se vio, para que no haya espera; después se actualiza.
+                if (_home.value.shelves.isEmpty()) {
+                    Catalog.cachedHome(session())?.takeIf { it.shelves.isNotEmpty() }?.let { stale ->
+                        _home.update { it.copy(shelves = stale.shelves, loading = false) }
+                    }
+                }
                 var feed = Catalog.home(session())
                 var shelves = feed.shelves
                 // La primera tanda suele ser corta; se completa con la siguiente.
@@ -114,7 +123,9 @@ class CatalogStore(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _home.update { it.copy(loading = false, error = failure(e)) }
+                _home.update {
+                    it.copy(loading = false, error = if (it.shelves.isEmpty()) failure(e) else null)
+                }
             }
         }
     }
@@ -150,13 +161,20 @@ class CatalogStore(
         _explore.update { it.copy(loading = true, error = null) }
         exploreJob = scope.launch {
             try {
+                if (_explore.value.data == null) {
+                    Catalog.cachedExplore(session())?.let { stale ->
+                        _explore.value = Load(data = stale)
+                    }
+                }
                 val page = Catalog.explore(session())
                 settle(artOf(page.shelves))
                 _explore.value = Load(data = page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _explore.update { it.copy(loading = false, error = failure(e)) }
+                _explore.update {
+                    it.copy(loading = false, error = if (it.data == null) failure(e) else null)
+                }
             }
         }
     }
@@ -290,8 +308,14 @@ class CatalogStore(
         searchJob = scope.launch {
             delay(debounceMs)
             try {
-                val shelves = Catalog.search(query, filter, session())
-                settle(shelves.flatMap { s -> s.items.take(8).map { it.artworkUrl } })
+                val memo = searchMemo["$query\n$filter"]
+                val shelves = memo ?: Catalog.search(query, filter, session()).also { found ->
+                    settle(found.flatMap { s -> s.items.take(8).map { it.artworkUrl } })
+                    if (found.isNotEmpty()) {
+                        if (searchMemo.size >= 20) searchMemo.remove(searchMemo.keys.first())
+                        searchMemo["$query\n$filter"] = found
+                    }
+                }
                 _search.update { it.copy(loading = false, shelves = shelves, answeredQuery = query) }
             } catch (e: CancellationException) {
                 throw e
@@ -311,6 +335,7 @@ class CatalogStore(
     /** Al entrar o salir de una cuenta cambia todo lo que devuelve el servidor. */
     fun reset() {
         YouTubeMusic.forgetVisitor()
+        searchMemo.clear()
         listOfNotNull(homeJob, exploreJob, libraryJob).forEach { it.cancel() }
         pageJobs.values.forEach { it.cancel() }
         pageJobs.clear()
