@@ -63,7 +63,7 @@ object StreamResolver {
 
     private const val ORIGIN = "https://music.youtube.com"
     private const val API = "$ORIGIN/youtubei/v1/player?prettyPrint=false"
-    private const val TTL_MS = 10 * 60 * 1000L
+    private const val TTL_MS = 60 * 60 * 1000L
     private const val WEB_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
