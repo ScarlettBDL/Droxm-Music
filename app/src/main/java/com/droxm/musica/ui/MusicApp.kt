@@ -20,6 +20,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,11 +55,11 @@ import com.droxm.musica.data.Song
 
 private const val PAGE = "page:"
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Inicio", Icons.Rounded.Home),
-    EXPLORE("Explorar", Icons.Rounded.GridView),
-    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic),
-    SEARCH("Buscar", Icons.Rounded.Search),
+private enum class Tab(val label: String, val icon: ImageVector, val outline: ImageVector) {
+    HOME("Inicio", Icons.Rounded.Home, Icons.Outlined.Home),
+    EXPLORE("Explorar", Icons.Rounded.GridView, Icons.Outlined.GridView),
+    LIBRARY("Biblioteca", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    SEARCH("Buscar", Icons.Rounded.Search, Icons.Rounded.Search),
 }
 
 @Composable
@@ -186,6 +189,12 @@ fun MusicApp(vm: MusicViewModel) {
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Resplandor de color arriba: da profundidad al negro liso.
+        Box(
+            Modifier.fillMaxWidth().height(320.dp).background(
+                Brush.verticalGradient(listOf(Color(0x40FA4B64), Color.Transparent))
+            )
+        )
         // La lista pasa por debajo de las barras flotantes; su alto se usa como margen.
         var barsHeight by remember { mutableIntStateOf(0) }
         val barsPadding = with(LocalDensity.current) { barsHeight.toDp() }
@@ -378,7 +387,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(tab.icon, null, tint = color)
+                    Icon(if (active) tab.icon else tab.outline, null, tint = color)
                     Text(tab.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }

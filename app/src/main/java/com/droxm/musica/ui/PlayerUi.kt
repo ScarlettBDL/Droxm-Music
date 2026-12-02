@@ -12,7 +12,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -90,6 +96,14 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
             }
             .clip(CircleShape)
             .background(GlassColor)
+            .drawBehind {
+                // El avance del tema como un relleno suave que crece de izquierda a derecha.
+                val fraction = if (state.durationMs > 0) state.positionMs / state.durationMs.toFloat() else 0f
+                drawRect(
+                    Color(0x33FA4B64),
+                    size = Size(size.width * fraction.coerceIn(0f, 1f), size.height),
+                )
+            }
             .border(1.dp, GlassBorder, CircleShape)
             .clickable(onClick = onOpen)
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
@@ -449,17 +463,35 @@ private fun QueueRow(
 }
 
 /**
- * Fondo desenfocado: la carátula pedida a muy baja resolución y estirada.
- * Así funciona en cualquier versión (Modifier.blur recién existe desde Android 12).
+ * Fondo desenfocado: la carátula pedida a muy baja resolución y estirada con filtrado
+ * suave (sin cuadritos), con más color y un degradado que oscurece abajo para que
+ * se lean los controles. Cambia de tema con un fundido.
+ * Funciona en cualquier versión (Modifier.blur recién existe desde Android 12).
  */
 @Composable
 private fun Backdrop(song: Song) {
     val context = LocalContext.current
-    val tiny = remember(song.artwork) {
-        ImageRequest.Builder(context).data(song.artwork).size(8).allowHardware(false).build()
+    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) }) }
+    Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(600), label = "backdrop") { art ->
+        val tiny = remember(art) {
+            ImageRequest.Builder(context).data(art).size(24).allowHardware(false).build()
+        }
+        AsyncImage(
+            tiny, null, Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.High,
+            colorFilter = vivid,
+        )
     }
-    AsyncImage(tiny, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                0f to Color(0x33000000),
+                0.55f to Color(0x80000000),
+                1f to Color(0xD9000000),
+            )
+        )
+    )
 }
 
 @Composable
