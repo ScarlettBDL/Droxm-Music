@@ -307,7 +307,22 @@ fun MusicApp(vm: MusicViewModel) {
                         vm.signOut()
                     }) { Text("Cerrar sesión") }
                 },
-                dismissButton = { TextButton({ accountDialog = false }) { Text("Volver") } },
+                dismissButton = {
+                    Row {
+                        TextButton({
+                            accountDialog = false
+                            val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).setType("text/plain")
+                                        .putExtra(Intent.EXTRA_TEXT, log),
+                                    "Compartir registro",
+                                ),
+                            )
+                        }) { Text("Compartir registro") }
+                        TextButton({ accountDialog = false }) { Text("Volver") }
+                    }
+                },
             )
         }
 

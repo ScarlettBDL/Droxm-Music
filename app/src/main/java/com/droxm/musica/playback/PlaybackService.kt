@@ -25,6 +25,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.droxm.musica.MainActivity
 import com.droxm.musica.data.Http
+import com.droxm.musica.data.PlayLog
 import com.droxm.musica.data.StreamResolver
 import java.io.File
 import java.util.concurrent.Executors
@@ -54,7 +55,9 @@ class PlaybackService : MediaSessionService() {
             prefetching = writer
             try {
                 writer.cache()
-            } catch (_: Exception) {
+                PlayLog.w("prefetch", "listo ${uri.lastPathSegment}")
+            } catch (e: Exception) {
+                PlayLog.w("prefetch", "falló ${uri.lastPathSegment}: ${e.javaClass.simpleName}: ${e.message}")
                 // cancelado o sin red: el reproductor lo pide de nuevo si lo necesita
             }
         }
@@ -62,6 +65,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        PlayLog.init(this)
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -106,7 +110,20 @@ class PlaybackService : MediaSessionService() {
             private var retriedId: String? = null
             private var retries = 0
 
+            override fun onPlaybackStateChanged(state: Int) {
+                val name = when (state) {
+                    Player.STATE_IDLE -> "IDLE"
+                    Player.STATE_BUFFERING -> "BUFFERING"
+                    Player.STATE_READY -> "READY"
+                    else -> "ENDED"
+                }
+                PlayLog.w("player", "$name pos=${player.currentPosition} buf=${player.bufferedPosition} dur=${player.duration}")
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                val chain = generateSequence<Throwable>(error) { it.cause }
+                    .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
+                PlayLog.w("player", "ERROR ${error.errorCodeName} pos=${player.currentPosition} $chain")
                 val item = player.currentMediaItem ?: return
                 val id = item.mediaId
                 if (id != retriedId) {
@@ -127,6 +144,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                PlayLog.w("player", "tema ${item?.localConfiguration?.uri?.lastPathSegment} razón=$reason")
                 prefetchNext(player)
             }
         })

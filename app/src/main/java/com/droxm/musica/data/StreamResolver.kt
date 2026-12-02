@@ -124,11 +124,22 @@ object StreamResolver {
         cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
         var last: Exception? = null
         for (client in clients()) {
+            val t0 = System.currentTimeMillis()
             try {
-                val stream = ask(client, videoId) ?: continue
+                val stream = ask(client, videoId)
+                if (stream == null) {
+                    PlayLog.w("resolve", "$videoId ${client.name}: sin audio directo (${System.currentTimeMillis() - t0} ms)")
+                    continue
+                }
+                PlayLog.w(
+                    "resolve",
+                    "$videoId ${client.name}: ok ${stream.mimeType} ${stream.kbps}kbps len=${stream.contentLength} " +
+                        "(${System.currentTimeMillis() - t0} ms)",
+                )
                 cache[videoId] = Cached(stream, System.currentTimeMillis())
                 return stream
             } catch (e: Exception) {
+                PlayLog.w("resolve", "$videoId ${client.name}: ${e.message} (${System.currentTimeMillis() - t0} ms)")
                 last = e
             }
         }

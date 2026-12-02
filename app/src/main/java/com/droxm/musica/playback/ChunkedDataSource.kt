@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import com.droxm.musica.data.PlayLog
 import com.droxm.musica.data.StreamResolver
 
 /**
@@ -70,9 +71,13 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 remaining == C.LENGTH_UNSET.toLong() -> size
                 else -> minOf(size, remaining)
             }
+            val t0 = System.currentTimeMillis()
+            PlayLog.w("open", "${key} pos=$position want=$wanted whole=$whole")
             try {
                 upstream.open(base.buildUpon().setPosition(position).setLength(wanted).build())
+                PlayLog.w("open", "ok en ${System.currentTimeMillis() - t0} ms")
             } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                PlayLog.w("open", "HTTP ${e.responseCode} en ${System.currentTimeMillis() - t0} ms")
                 // 416: se pidió más allá del final; solo vale si no sabíamos el largo.
                 if (e.responseCode == 416 && end == C.LENGTH_UNSET.toLong()) {
                     finished = true
@@ -86,6 +91,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 if (e.responseCode in REFUSED) StreamResolver.onPlaybackRefused(url, e.responseCode)
                 throw e
             } catch (e: IOException) {
+                PlayLog.w("open", "error ${e.javaClass.simpleName}: ${e.message}")
                 if (whole) {
                     chunkOnly += key
                     continue
@@ -115,6 +121,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
             val read = try {
                 upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
             } catch (e: IOException) {
+                PlayLog.w("read", "error en pos=$position ${e.javaClass.simpleName}: ${e.message} whole=$wholeOpen")
                 if (!wholeOpen) throw e
                 // La descarga entera se cortó a mitad: se sigue en pedazos desde acá.
                 chunkOnly += clientKey(url)
@@ -123,6 +130,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 continue
             }
             if (read == C.RESULT_END_OF_INPUT) {
+                PlayLog.w("read", "fin del flujo en pos=$position end=$end")
                 upstream.close()
                 chunkOpen = false
                 finished = true

@@ -138,6 +138,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Downloads.init(app)
+        com.droxm.musica.data.PlayLog.init(app)
         StreamResolver.session = session
         controllerFuture.addListener({
             runCatching { controllerFuture.get() }
