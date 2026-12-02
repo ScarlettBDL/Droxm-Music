@@ -12,7 +12,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
+import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.rememberCoroutineScope
+import coil.size.Size
+import coil.transform.Transformation
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
@@ -113,11 +119,13 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
         TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
         IconButton(vm::previous) { Icon(Icons.Rounded.FastRewind, "Anterior", Modifier.size(32.dp)) }
         IconButton(vm::togglePlay) {
-            Icon(
-                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (state.isPlaying) "Pausar" else "Reproducir",
-                Modifier.size(32.dp),
-            )
+            Crossfade(state.isPlaying, animationSpec = tween(160), label = "playPause") { playing ->
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (playing) "Pausar" else "Reproducir",
+                    Modifier.size(32.dp),
+                )
+            }
         }
         IconButton(vm::next) { Icon(Icons.Rounded.FastForward, "Siguiente", Modifier.size(32.dp)) }
     }
@@ -143,18 +151,27 @@ fun NowPlaying(
     val duration = state.durationMs.coerceAtLeast(1).toFloat()
     val position = drag?.let { (it * duration).toLong() } ?: state.positionMs
 
+    // Al arrastrar hacia abajo el reproductor acompaña al dedo; si se suelta cerca vuelve solo.
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     Box(
         Modifier
             .fillMaxSize()
+            .graphicsLayer { translationY = offset.value }
             .background(Color.Black)
-            // Deslizar hacia abajo cierra; además evita que los toques pasen a la pantalla de atrás.
             .pointerInput(Unit) {
-                var total = 0f
                 detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = { if (total > 120.dp.toPx()) onClose() },
-                ) { _, amount -> total += amount }
+                    onDragEnd = {
+                        if (offset.value > 140.dp.toPx()) onClose()
+                        else scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f)) }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f, spring()) } },
+                ) { change, amount ->
+                    change.consume()
+                    scope.launch { offset.snapTo((offset.value + amount).coerceAtLeast(0f)) }
+                }
             }
+            // Evita que los toques pasen a la pantalla de atrás.
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Backdrop(song)
@@ -472,27 +489,82 @@ private fun QueueRow(
 @Composable
 private fun Backdrop(song: Song) {
     val context = LocalContext.current
-    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) }) }
-    Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(600), label = "backdrop") { art ->
-        val tiny = remember(art) {
-            ImageRequest.Builder(context).data(art).size(24).allowHardware(false).build()
+    Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(700), label = "backdrop") { art ->
+        // El desenfoque se hace una sola vez sobre una imagen chiquita y queda en caché.
+        val soft = remember(art) {
+            ImageRequest.Builder(context).data(art).size(96).allowHardware(false)
+                .transformations(SoftBlur).build()
         }
         AsyncImage(
-            tiny, null, Modifier.fillMaxSize(),
+            soft, null, Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             filterQuality = FilterQuality.High,
-            colorFilter = vivid,
         )
     }
+    // Oscurece parejo y un poco más abajo, donde van los controles.
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
-                0f to Color(0x33000000),
-                0.55f to Color(0x80000000),
-                1f to Color(0xD9000000),
+                0f to Color(0x55000000),
+                0.5f to Color(0x66000000),
+                1f to Color(0xB3000000),
             )
         )
     )
+}
+
+/**
+ * Desenfoque real: achica la carátula y le pasa tres veces un promedio en cajas
+ * (parecido a un gaussiano). Al estirarla queda un degradado suave, sin manchas ni cuadritos.
+ */
+private object SoftBlur : Transformation {
+    private const val WIDTH = 40
+    private const val RADIUS = 4
+    private const val PASSES = 3
+
+    override val cacheKey = "softBlur:$WIDTH:$RADIUS:$PASSES"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val source = if (input.config == Bitmap.Config.HARDWARE) input.copy(Bitmap.Config.ARGB_8888, false) else input
+        val height = (WIDTH * source.height / source.width.toFloat()).toInt().coerceAtLeast(8)
+        val small = Bitmap.createScaledBitmap(source, WIDTH, height, true)
+        val pixels = IntArray(WIDTH * height)
+        small.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, height)
+        repeat(PASSES) {
+            blur(pixels, WIDTH, height, horizontal = true)
+            blur(pixels, WIDTH, height, horizontal = false)
+        }
+        return Bitmap.createBitmap(pixels, WIDTH, height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Una pasada de promedio por filas o columnas, con los bordes repetidos. */
+    private fun blur(pixels: IntArray, width: Int, height: Int, horizontal: Boolean) {
+        val lines = if (horizontal) height else width
+        val length = if (horizontal) width else height
+        val line = IntArray(length)
+        val window = RADIUS * 2 + 1
+        for (l in 0 until lines) {
+            fun at(i: Int) = if (horizontal) l * width + i else i * width + l
+            for (i in 0 until length) line[i] = pixels[at(i)]
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -RADIUS..RADIUS) {
+                val p = line[k.coerceIn(0, length - 1)]
+                r += p shr 16 and 0xFF
+                g += p shr 8 and 0xFF
+                b += p and 0xFF
+            }
+            for (i in 0 until length) {
+                pixels[at(i)] = (0xFF shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                val out = line[(i - RADIUS).coerceIn(0, length - 1)]
+                val inn = line[(i + RADIUS + 1).coerceIn(0, length - 1)]
+                r += (inn shr 16 and 0xFF) - (out shr 16 and 0xFF)
+                g += (inn shr 8 and 0xFF) - (out shr 8 and 0xFF)
+                b += (inn and 0xFF) - (out and 0xFF)
+            }
+        }
+    }
 }
 
 @Composable

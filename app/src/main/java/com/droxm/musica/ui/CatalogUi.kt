@@ -1,7 +1,15 @@
 // Disposición inspirada en BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0.
 package com.droxm.musica.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -133,16 +141,19 @@ fun <T> Pills(
     ) {
         options.forEach { option ->
             val active = option == selected
+            val fill by animateColorAsState(
+                if (active) Color.White else MaterialTheme.colorScheme.surfaceVariant,
+                tween(220), label = "pillFill",
+            )
+            val ink by animateColorAsState(if (active) Color.Black else Color.White, tween(220), label = "pillInk")
             Text(
                 label(option),
                 Modifier
                     .clip(CircleShape)
-                    .background(
-                        if (active) Color.White else MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    .background(fill)
                     .clickable { onSelect(option) }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                color = if (active) Color.Black else Color.White,
+                color = ink,
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
         }
@@ -221,8 +232,11 @@ fun CatalogCard(
     val artist = item.kind == ItemKind.ARTIST
     val song = item.toOnlineSong()
     var menu by remember(item.key) { mutableStateOf(false) }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.combinedClickable(
+        modifier.pressScale(press).combinedClickable(
+            interactionSource = press,
+            indication = null,
             onClick = { actions.tap(item, siblings, from) },
             onLongClick = if (song != null) ({ menu = true }) else null,
         ),
@@ -336,18 +350,20 @@ private fun ShelfView(shelf: Shelf, actions: CatalogActions) {
 }
 
 fun LazyListScope.shelfItems(shelves: List<Shelf>, actions: CatalogActions) {
-    shelves.forEach { shelf -> item { ShelfView(shelf, actions) } }
+    shelves.forEach { shelf -> item { Box(Modifier.fadeUp()) { ShelfView(shelf, actions) } } }
 }
 
 /** Botón de categoría con la franja de color que manda el servidor. */
 @Composable
 private fun MoodTile(mood: Mood, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier
+            .pressScale(press)
             .height(52.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = press, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(Color(mood.color.toInt())))
@@ -372,6 +388,37 @@ fun LazyListScope.moodGrid(moods: List<Mood>, actions: CatalogActions) {
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+}
+
+/**
+ * Entrada suave: sube unos puntos mientras aparece. Se hace una sola vez por elemento,
+ * aunque la lista lo saque de pantalla y lo vuelva a traer.
+ */
+@Composable
+fun Modifier.fadeUp(): Modifier {
+    var done by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (done) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!done) {
+            progress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            done = true
+        }
+    }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 28.dp.toPx()
+    }
+}
+
+/** Se achica un poco mientras se mantiene apretado. */
+@Composable
+fun Modifier.pressScale(source: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.95f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 600f), label = "press",
+    )
+    return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Bloque gris que late suavemente mientras llega el contenido. */

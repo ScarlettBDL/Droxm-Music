@@ -9,7 +9,15 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -205,6 +213,16 @@ fun MusicApp(vm: MusicViewModel) {
 
         // Las páginas dibujan por debajo de la barra de estado.
         Box(Modifier.fillMaxSize().padding(top = if (route != null) 0.dp else statusBar)) {
+            AnimatedContent(
+                route,
+                transitionSpec = {
+                    // Una página nueva entra desde la derecha; al volver sale hacia ahí.
+                    val forward = targetState != null
+                    (fadeIn(tween(260)) + slideInHorizontally(tween(300)) { if (forward) it / 6 else -it / 8 })
+                        .togetherWith(fadeOut(tween(160)))
+                },
+                label = "route",
+            ) { route ->
             if (route != null) {
                 // Cada página guarda su propio scroll al volver.
                 pageStates.SaveableStateProvider(route) {
@@ -225,6 +243,7 @@ fun MusicApp(vm: MusicViewModel) {
                     }
                 }
             } else {
+                Crossfade(tab, animationSpec = tween(240), label = "tab") { tab ->
                 when (tab) {
                     Tab.HOME -> HomeScreen(
                         home, account.name, homeList, padding, catalogActions,
@@ -276,6 +295,8 @@ fun MusicApp(vm: MusicViewModel) {
                         ),
                     )
                 }
+                }
+            }
             }
         }
 
@@ -288,10 +309,22 @@ fun MusicApp(vm: MusicViewModel) {
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (current != null) MiniPlayer(current, player, vm) {
-                focus.clearFocus()
-                expanded = true
+            AnimatedVisibility(
+                current != null,
+                enter = slideInVertically(spring(dampingRatio = 0.75f)) { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                var last by remember { mutableStateOf(current) }
+                if (current != null) last = current
+                last?.let {
+                    MiniPlayer(it, player, vm) {
+                        focus.clearFocus()
+                        expanded = true
+                    }
+                }
             }
+            // El resto de la barra se acomoda con suavidad cuando el minirreproductor entra o sale.
+            Spacer(Modifier.height(0.dp))
             BottomBar(tab, goTo)
         }
 
