@@ -11,8 +11,8 @@ android {
         applicationId = "com.droxm.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
     // Clave TEMPORAL y pública (está en el repo). Reemplazarla antes de distribuir la app.
     signingConfigs {
