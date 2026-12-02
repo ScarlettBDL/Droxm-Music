@@ -8,23 +8,57 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.droxm.musica.MainActivity
+import com.droxm.musica.data.Http
 import com.droxm.musica.data.StreamResolver
+import java.io.File
+import java.util.concurrent.Executors
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /** Mantiene la música sonando en segundo plano; Media3 genera la notificación. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var audioCache: SimpleCache? = null
+    private var streamFactory: CacheDataSource.Factory? = null
+    private val prefetcher = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var prefetching: CacheWriter? = null
+
+    /** Baja entero el tema que sigue a la caché, así empieza sin esperar. */
+    private fun prefetchNext(player: Player) {
+        val factory = streamFactory ?: return
+        val next = player.nextMediaItemIndex
+        if (next == C.INDEX_UNSET) return
+        val uri = player.getMediaItemAt(next).localConfiguration?.uri ?: return
+        if (uri.scheme != STREAM_SCHEME) return
+        prefetching?.cancel()
+        prefetcher.execute {
+            val writer = CacheWriter(factory.createDataSource(), DataSpec(uri), null, null)
+            prefetching = writer
+            try {
+                writer.cache()
+            } catch (_: Exception) {
+                // cancelado o sin red: el reproductor lo pide de nuevo si lo necesita
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -39,9 +73,28 @@ class PlaybackService : MediaSessionService() {
         val resolver = object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec = resolveStream(dataSpec)
         }
-        val chunked = DataSource.Factory { ChunkedDataSource(DefaultDataSource.Factory(this).createDataSource()) }
-        val resolving = ResolvingDataSource.Factory(chunked, resolver)
-        val mediaSourceFactory = DefaultMediaSourceFactory(resolving)
+        // Mismo cliente HTTP que usa el descargador (conexiones reutilizadas).
+        val network = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(Http.client))
+        val resolving = ResolvingDataSource.Factory(
+            DataSource.Factory { ChunkedDataSource(network.createDataSource()) },
+            resolver,
+        )
+        // Caché en disco por videoId: reproduce de nuevo y salta sin volver a bajar,
+        // y la siguiente canción se precarga y arranca al instante.
+        val store = SimpleCache(
+            File(cacheDir, "audio"),
+            LeastRecentlyUsedCacheEvictor(CACHE_BYTES),
+            StandaloneDatabaseProvider(this),
+        )
+        audioCache = store
+        val cached = CacheDataSource.Factory()
+            .setCache(store)
+            .setUpstreamDataSourceFactory(resolving)
+            .setCacheKeyFactory(KEYS)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        streamFactory = cached
+        val routed = DataSource.Factory { RoutingDataSource(cached.createDataSource(), network.createDataSource()) }
+        val mediaSourceFactory = DefaultMediaSourceFactory(routed)
 
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(attributes, true)
@@ -49,28 +102,32 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
-        // Si googlevideo rechaza la URL (vence o la identidad se frena), se
-        // resuelve de nuevo y se reintenta el mismo tema una sola vez.
         player.addListener(object : Player.Listener {
             private var retriedId: String? = null
+            private var retries = 0
 
             override fun onPlayerError(error: PlaybackException) {
-                val id = player.currentMediaItem?.mediaId
-                val cause = generateSequence(error.cause) { it.cause }
-                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
-                val refused = cause != null && cause.responseCode in setOf(403, 404, 410)
-                val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-                if ((refused || network) && id != null && id != retriedId) {
+                val item = player.currentMediaItem ?: return
+                val id = item.mediaId
+                if (id != retriedId) {
                     retriedId = id
-                    StreamResolver.forget()
-                    player.prepare()
-                    player.play()
+                    retries = 0
                 }
+                val uri = item.localConfiguration?.uri
+                if (uri?.scheme != STREAM_SCHEME || retries >= MAX_RETRIES) return
+                retries++
+                // Lo cacheado puede venir de otro formato que el que se resuelva
+                // ahora: se descarta y se arranca limpio desde donde estaba.
+                StreamResolver.forget()
+                uri?.lastPathSegment?.let { runCatching { store.removeResource(it) } }
+                val at = player.currentPosition
+                player.prepare()
+                player.seekTo(at)
+                player.play()
             }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-                if (item?.mediaId != retriedId) retriedId = null
+                prefetchNext(player)
             }
         })
         val openApp = PendingIntent.getActivity(
@@ -118,11 +175,22 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         session = null
+        prefetching?.cancel()
+        prefetcher.shutdownNow()
+        audioCache?.release()
+        audioCache = null
         super.onDestroy()
     }
 
     companion object {
         /** Esquema propio para los temas que todavía no tienen URL. */
         const val STREAM_SCHEME = "droxm-stream"
+        private const val CACHE_BYTES = 512L * 1024 * 1024
+        private const val MAX_RETRIES = 3
+
+        private val KEYS = CacheKeyFactory { spec ->
+            spec.key ?: spec.uri.lastPathSegment?.takeIf { spec.uri.scheme == STREAM_SCHEME }
+                ?: spec.uri.toString()
+        }
     }
 }
