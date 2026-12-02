@@ -1,6 +1,11 @@
 // Disposición inspirada en BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0.
 package com.droxm.musica.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -364,15 +369,37 @@ fun LazyListScope.moodGrid(moods: List<Mood>, actions: CatalogActions) {
     }
 }
 
-/** Indicador de carga o error con botón de reintento, para el pie de una lista. */
-fun LazyListScope.loadStatus(loading: Boolean, error: String?, onRetry: () -> Unit) {
-    if (loading) {
-        item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+/** Bloque gris que late suavemente mientras llega el contenido. */
+@Composable
+private fun SkeletonBox(modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val alpha by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        0.35f, 0.9f,
+        infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "skeletonAlpha",
+    )
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+}
+
+/** Estante de relleno: un título y una fila de tarjetas. */
+@Composable
+fun SkeletonShelf() {
+    Column(Modifier.padding(top = 22.dp)) {
+        SkeletonBox(Modifier.padding(start = 20.dp, bottom = 12.dp).size(170.dp, 22.dp), RoundedCornerShape(6.dp))
+        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            repeat(3) {
+                Column(Modifier.width(148.dp)) {
+                    SkeletonBox(Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+                    SkeletonBox(Modifier.padding(top = 8.dp).size(110.dp, 14.dp), RoundedCornerShape(4.dp))
+                    SkeletonBox(Modifier.padding(top = 6.dp).size(80.dp, 12.dp), RoundedCornerShape(4.dp))
+                }
             }
         }
     }
+}
+
+/** Indicador de carga o error con botón de reintento, para el pie de una lista. */
+fun LazyListScope.loadStatus(loading: Boolean, error: String?, onRetry: () -> Unit) {
+    if (loading) item { SkeletonShelf() }
     if (error != null) {
         item { Message(error) { Button(onRetry) { Text("Reintentar") } } }
     }
