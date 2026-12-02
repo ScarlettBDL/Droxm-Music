@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.droxm.musica.auth.AuthStore
 import com.droxm.musica.auth.Session
 import com.droxm.musica.download.DownloadTrack
+import com.droxm.musica.data.Catalog
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.Favorites
 import com.droxm.musica.data.History
@@ -129,6 +130,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        Catalog.init(app.cacheDir)
         // El inicio y explorar arrancan a cargar apenas se abre la app.
         catalog.loadHome()
         catalog.loadExplore()
