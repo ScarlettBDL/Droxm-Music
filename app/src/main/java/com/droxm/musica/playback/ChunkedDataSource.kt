@@ -78,6 +78,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 PlayLog.w("open", "ok en ${System.currentTimeMillis() - t0} ms")
             } catch (e: HttpDataSource.InvalidResponseCodeException) {
                 PlayLog.w("open", "HTTP ${e.responseCode} en ${System.currentTimeMillis() - t0} ms")
+                runCatching { upstream.close() }
                 // 416: se pidió más allá del final; solo vale si no sabíamos el largo.
                 if (e.responseCode == 416 && end == C.LENGTH_UNSET.toLong()) {
                     finished = true
@@ -92,6 +93,7 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 throw e
             } catch (e: IOException) {
                 PlayLog.w("open", "error ${e.javaClass.simpleName}: ${e.message}")
+                runCatching { upstream.close() }
                 if (whole) {
                     chunkOnly += key
                     continue

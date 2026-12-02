@@ -86,7 +86,7 @@ class PlaybackService : MediaSessionService() {
         // Caché en disco por videoId: reproduce de nuevo y salta sin volver a bajar,
         // y la siguiente canción se precarga y arranca al instante.
         val store = SimpleCache(
-            File(cacheDir, "audio"),
+            File(cacheDir, "audio2"),
             LeastRecentlyUsedCacheEvictor(CACHE_BYTES),
             StandaloneDatabaseProvider(this),
         )
@@ -105,6 +105,10 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pausa al desconectar auriculares
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+        // Si el tema llega como itag 18 (audio + video), el video se descarta.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
             .build()
         player.addListener(object : Player.Listener {
             private var retriedId: String? = null
