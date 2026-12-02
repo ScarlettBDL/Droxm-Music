@@ -111,6 +111,7 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
     ) {
         Artwork(song.artwork, Modifier.size(40.dp))
         TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
+        IconButton(vm::previous) { Icon(Icons.Rounded.FastRewind, "Anterior", Modifier.size(32.dp)) }
         IconButton(vm::togglePlay) {
             Icon(
                 if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

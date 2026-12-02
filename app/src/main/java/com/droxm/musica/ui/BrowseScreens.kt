@@ -1,6 +1,13 @@
 package com.droxm.musica.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -78,8 +85,17 @@ fun LibraryScreen(
             }
         } else {
             item {
-                LinkRow(Icons.Rounded.Favorite, "Canciones que te gustan") { actions.openPage("VLLM", null) }
-                LinkRow(Icons.Rounded.History, "Historial") { actions.openPage("FEmusic_history", null) }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LinkTile(Icons.Rounded.Favorite, "Música que te gusta", Modifier.weight(1f)) {
+                        actions.openPage("VLLM", null)
+                    }
+                    LinkTile(Icons.Rounded.History, "Historial", Modifier.weight(1f)) {
+                        actions.openPage("FEmusic_history", null)
+                    }
+                }
             }
             shelfItems(online.data.orEmpty(), actions)
             loadStatus(online.loading, online.error, onRetryOnline)
@@ -88,12 +104,20 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-        trailingContent = { Icon(Icons.Rounded.ChevronRight, null) },
-        modifier = Modifier.padding(horizontal = 4.dp).clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-    )
+private fun LinkTile(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.5.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(
+            title, Modifier.padding(start = 10.dp),
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+        )
+    }
 }

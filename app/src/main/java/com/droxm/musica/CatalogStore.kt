@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Algo que se pide por red: cargando, listo o con error. */
 data class Load<T>(val loading: Boolean = false, val data: T? = null, val error: String? = null)
@@ -50,7 +51,21 @@ class CatalogStore(
     private val scope: CoroutineScope,
     private val historyStore: SearchHistory,
     private val session: () -> Session?,
+    /** Baja las imágenes al caché del disco; vuelve cuando terminaron. */
+    private val prefetch: suspend (List<String>) -> Unit,
 ) {
+    /**
+     * Espera (hasta unos segundos) a que bajen las imágenes que se ven al abrir la pantalla,
+     * así todo aparece junto en vez de ir llenándose de a pedazos.
+     */
+    private suspend fun settle(urls: List<String?>) {
+        val list = urls.filterNotNull().distinct().take(24)
+        if (list.isNotEmpty()) withTimeoutOrNull(3500) { prefetch(list) }
+    }
+
+    private fun artOf(shelves: List<Shelf>): List<String?> =
+        shelves.take(4).flatMap { shelf -> shelf.items.take(if (shelf.asList) 4 else 4).map { it.artworkUrl } }
+
     private val _home = MutableStateFlow(HomeState())
     val home = _home.asStateFlow()
     private val _explore = MutableStateFlow(Load<ExplorePage>())
@@ -94,6 +109,7 @@ class CatalogStore(
                         // Con la primera tanda ya hay inicio; el resto se pide al bajar.
                     }
                 }
+                settle(artOf(shelves))
                 _home.value = HomeState(shelves = shelves, continuation = feed.continuation)
             } catch (e: CancellationException) {
                 throw e
@@ -134,7 +150,9 @@ class CatalogStore(
         _explore.update { it.copy(loading = true, error = null) }
         exploreJob = scope.launch {
             try {
-                _explore.value = Load(data = Catalog.explore(session()))
+                val page = Catalog.explore(session())
+                settle(artOf(page.shelves))
+                _explore.value = Load(data = page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -173,6 +191,7 @@ class CatalogStore(
             }
             val shelves = results.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }
             val error = results.firstNotNullOfOrNull { it.exceptionOrNull() as? Exception }
+            settle(artOf(shelves))
             _library.value = Load(data = shelves, error = error?.let(::failure))
         }
     }
@@ -187,6 +206,7 @@ class CatalogStore(
                 val id = key.substringBefore('\n')
                 val params = key.substringAfter('\n').ifEmpty { null }
                 val page = Catalog.page(id, params, session())
+                settle(listOf(page.artworkUrl) + page.tracks.take(8).map { it.artworkUrl } + artOf(page.shelves))
                 _pages.update { it + (key to Load(data = page)) }
             } catch (e: CancellationException) {
                 throw e
@@ -271,6 +291,7 @@ class CatalogStore(
             delay(debounceMs)
             try {
                 val shelves = Catalog.search(query, filter, session())
+                settle(shelves.flatMap { s -> s.items.take(8).map { it.artworkUrl } })
                 _search.update { it.copy(loading = false, shelves = shelves, answeredQuery = query) }
             } catch (e: CancellationException) {
                 throw e

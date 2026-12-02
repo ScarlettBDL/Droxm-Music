@@ -43,7 +43,7 @@ object CatalogParser {
     private fun first(node: Any?, key: String): JSONObject? = findAll(node, key).firstOrNull()
 
     /** La miniatura más grande, pedida a un tamaño que se vea nítido. */
-    private fun artwork(node: Any?, size: Int = 544): String? {
+    private fun artwork(node: Any?, size: Int = 400): String? {
         val list = (node as? JSONObject)?.let { findThumbnails(it) } ?: return null
         val url = list.optJSONObject(list.length() - 1)?.optString("url").orEmpty()
         if (url.isEmpty()) return null

@@ -128,7 +128,9 @@ fun SearchScreen(
                 }
             }
             if (state.loading) {
-                item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) }
+                // Mientras llegan los resultados y sus imágenes, filas de relleno.
+                if (state.shelves.isEmpty()) items(8) { SkeletonRow() }
+                else item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) }
             }
             state.error?.let { error ->
                 item { Message(error) { Button(search.retry) { Text("Reintentar") } } }

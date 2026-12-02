@@ -279,17 +279,6 @@ fun MusicApp(vm: MusicViewModel) {
             }
         }
 
-        // La búsqueda no lleva barra: su campo ya queda fijo arriba.
-        if (route == null && tab != Tab.SEARCH) {
-            val list = when (tab) {
-                Tab.EXPLORE -> exploreList
-                Tab.LIBRARY -> libraryList
-                else -> homeList
-            }
-            val collapsed by rememberScrolledPast(list, 56.dp)
-            CollapsingBar(tab.label, collapsed)
-        }
-
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
