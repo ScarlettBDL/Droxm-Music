@@ -2,6 +2,8 @@ package com.droxm.musica.playback
 
 import android.net.Uri
 import androidx.media3.common.C
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
@@ -53,23 +55,48 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
         return if (end == C.LENGTH_UNSET.toLong()) C.LENGTH_UNSET.toLong() else end - position
     }
 
+    /** Si el tramo abierto es "todo lo que falta" y no un pedazo chico. */
+    private var wholeOpen = false
+
     private fun openChunk() {
         val base = spec ?: return
-        val size = StreamResolver.rangeBytesFor(url)
-        val wanted = if (end == C.LENGTH_UNSET.toLong()) size else minOf(size, end - position)
-        try {
-            upstream.open(base.buildUpon().setPosition(position).setLength(wanted).build())
-        } catch (e: HttpDataSource.InvalidResponseCodeException) {
-            // 416: se pidió más allá del final; solo vale si no sabíamos el largo.
-            if (e.responseCode == 416 && end == C.LENGTH_UNSET.toLong()) {
-                finished = true
-                return
+        val key = clientKey(url)
+        while (true) {
+            val whole = key !in chunkOnly
+            val size = StreamResolver.rangeBytesFor(url)
+            val remaining = if (end == C.LENGTH_UNSET.toLong()) C.LENGTH_UNSET.toLong() else end - position
+            val wanted = when {
+                whole -> remaining
+                remaining == C.LENGTH_UNSET.toLong() -> size
+                else -> minOf(size, remaining)
             }
-            if (e.responseCode in REFUSED) StreamResolver.onPlaybackRefused(url, e.responseCode)
-            throw e
+            try {
+                upstream.open(base.buildUpon().setPosition(position).setLength(wanted).build())
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                // 416: se pidió más allá del final; solo vale si no sabíamos el largo.
+                if (e.responseCode == 416 && end == C.LENGTH_UNSET.toLong()) {
+                    finished = true
+                    return
+                }
+                if (whole) {
+                    // El pedido entero no le gustó a este cliente: pedazos de acá en más.
+                    chunkOnly += key
+                    continue
+                }
+                if (e.responseCode in REFUSED) StreamResolver.onPlaybackRefused(url, e.responseCode)
+                throw e
+            } catch (e: IOException) {
+                if (whole) {
+                    chunkOnly += key
+                    continue
+                }
+                throw e
+            }
+            chunkOpen = true
+            wholeOpen = whole
+            chunkRemaining = if (wanted == C.LENGTH_UNSET.toLong()) Long.MAX_VALUE else wanted
+            return
         }
-        chunkOpen = true
-        chunkRemaining = wanted
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -85,7 +112,16 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
                 openChunk()
                 continue
             }
-            val read = upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            val read = try {
+                upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            } catch (e: IOException) {
+                if (!wholeOpen) throw e
+                // La descarga entera se cortó a mitad: se sigue en pedazos desde acá.
+                chunkOnly += clientKey(url)
+                runCatching { upstream.close() }
+                chunkOpen = false
+                continue
+            }
             if (read == C.RESULT_END_OF_INPUT) {
                 upstream.close()
                 chunkOpen = false
@@ -117,5 +153,11 @@ class ChunkedDataSource(private val upstream: DataSource) : DataSource {
 
     private companion object {
         val REFUSED = setOf(403, 404, 410)
+
+        /** Clientes de InnerTube a los que googlevideo no les sirve el archivo entero. */
+        val chunkOnly: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        fun clientKey(url: String): String =
+            Uri.parse(url).getQueryParameter("c")?.uppercase() ?: "?"
     }
 }

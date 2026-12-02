@@ -185,7 +185,7 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** Esquema propio para los temas que todavía no tienen URL. */
         const val STREAM_SCHEME = "droxm-stream"
-        private const val CACHE_BYTES = 512L * 1024 * 1024
+        private const val CACHE_BYTES = 3L * 1024 * 1024 * 1024
         private const val MAX_RETRIES = 3
 
         private val KEYS = CacheKeyFactory { spec ->
