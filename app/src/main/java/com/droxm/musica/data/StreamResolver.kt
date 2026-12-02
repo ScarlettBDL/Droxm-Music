@@ -13,6 +13,7 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,6 +34,9 @@ data class ResolvedStream(
             mimeType.startsWith("audio/ogg") -> "ogg"
             else -> "m4a"
         }
+
+    /** Audio + video juntos (itag 18): último recurso cuando el audio solo exige PO token. */
+    val isMuxed: Boolean get() = mimeType.startsWith("video/")
 
     /** El tipo sin el `; codecs=...`, que es lo que acepta MediaStore. */
     val mediaType: String get() = mimeType.substringBefore(';').trim()
@@ -75,6 +79,7 @@ object StreamResolver {
         val origin: String?,
         val id: Int,
         val androidSdk: Int? = null,
+        val params: String? = null,
     )
 
     private val ANDROID_MUSIC = Client(
@@ -86,6 +91,11 @@ object StreamResolver {
         "ANDROID_VR", "1.65.10",
         "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
         null, 28, 32,
+    )
+    private val ANDROID_TESTSUITE = Client(
+        "ANDROID_TESTSUITE", "1.9",
+        "com.google.android.youtube/1.9 (Linux; U; Android 11) gzip",
+        null, 30, 30, "2AMB",
     )
     private val IOS = Client(
         "IOS", "21.26.4",
@@ -123,27 +133,81 @@ object StreamResolver {
     fun resolveBlocking(videoId: String): ResolvedStream {
         cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
         var last: Exception? = null
+        var fallback: ResolvedStream? = null
         for (client in clients()) {
             val t0 = System.currentTimeMillis()
             try {
-                val stream = ask(client, videoId)
-                if (stream == null) {
+                val options = ask(client, videoId)
+                if (options.isEmpty()) {
                     PlayLog.w("resolve", "$videoId ${client.name}: sin audio directo (${System.currentTimeMillis() - t0} ms)")
+                    demote(client)
                     continue
                 }
-                PlayLog.w(
-                    "resolve",
-                    "$videoId ${client.name}: ok ${stream.mimeType} ${stream.kbps}kbps len=${stream.contentLength} " +
-                        "(${System.currentTimeMillis() - t0} ms)",
-                )
-                cache[videoId] = Cached(stream, System.currentTimeMillis())
-                return stream
+                var chosen: ResolvedStream? = null
+                for (stream in options) {
+                    val ok = probe(stream)
+                    PlayLog.w(
+                        "resolve",
+                        "$videoId ${client.name}: ${stream.mimeType} ${stream.kbps}kbps len=${stream.contentLength} " +
+                            "probe=${if (ok) "ok" else "403"} (${System.currentTimeMillis() - t0} ms)",
+                    )
+                    if (ok) {
+                        chosen = stream
+                        break
+                    }
+                }
+                if (chosen != null) {
+                    cache[videoId] = Cached(chosen, System.currentTimeMillis())
+                    return chosen
+                }
+                demote(client)
+                if (fallback == null) fallback = options.first()
             } catch (e: Exception) {
                 PlayLog.w("resolve", "$videoId ${client.name}: ${e.message} (${System.currentTimeMillis() - t0} ms)")
+                demote(client)
                 last = e
             }
         }
+        // Ningún cliente pasó la prueba: se usa el primero igual (suena el primer minuto).
+        fallback?.let {
+            cache[videoId] = Cached(it, System.currentTimeMillis())
+            return it
+        }
         throw IOException("No se pudo obtener el audio${last?.message?.let { ": $it" } ?: ""}")
+    }
+
+    private fun demote(client: Client) {
+        demoted[client.name] = System.currentTimeMillis() + DEMOTE_MS
+    }
+
+    private val verified = ConcurrentHashMap<String, Long>()
+    private val rejected = ConcurrentHashMap<String, Long>()
+    private const val PROBE_AT = 1_572_864L
+
+    /**
+     * googlevideo corta con 403 todo pedido que pasa del primer MB si la URL pide
+     * PO token. Se prueba un pedido de 1 KB más allá de ese punto antes de elegirla.
+     */
+    private fun probe(stream: ResolvedStream): Boolean {
+        val length = stream.contentLength ?: return true
+        if (length < PROBE_AT + 4096) return true
+        val key = "${stream.clientName}:${stream.mediaType}"
+        val now = System.currentTimeMillis()
+        if ((verified[key] ?: 0L) > now) return true
+        if ((rejected[key] ?: 0L) > now) return false
+        val request = Request.Builder().url(stream.url)
+            .header("Range", "bytes=$PROBE_AT-${PROBE_AT + 1023}")
+            .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
+            .build()
+        return try {
+            Http.client.newCall(request).execute().use { response ->
+                val ok = response.code in 200..299
+                if (ok) verified[key] = now + 30 * 60 * 1000L else rejected[key] = now + 10 * 60 * 1000L
+                ok
+            }
+        } catch (e: IOException) {
+            true // sin red no se puede juzgar; que decida el reproductor
+        }
     }
 
     /** El cliente que debe acompañar la descarga de bytes de [url]. */
@@ -190,6 +254,7 @@ object StreamResolver {
         val list = mutableListOf<Client>()
         if (session != null) list += WEB_REMIX
         list += ANDROID_VR
+        list += ANDROID_TESTSUITE
         list += ANDROID_MUSIC
         list += IOS
         list += ANDROID
@@ -199,12 +264,13 @@ object StreamResolver {
         return good + bad
     }
 
-    private fun ask(client: Client, videoId: String): ResolvedStream? {
+    private fun ask(client: Client, videoId: String): List<ResolvedStream> {
         val body = JSONObject()
             .put("context", context(client))
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
+            .apply { client.params?.let { put("params", it) } }
 
         val connection = URL(API).openConnection() as HttpURLConnection
         try {
@@ -251,7 +317,8 @@ object StreamResolver {
             .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
             .put("userAgent", client.userAgent)
         client.androidSdk?.let {
-            json.put("androidSdkVersion", it).put("osName", "Android").put("osVersion", "15")
+            json.put("androidSdkVersion", it).put("osName", "Android")
+                .put("osVersion", if (it == 30) "11" else "15")
         }
         if (client.name == "IOS") json.put("deviceModel", "iPhone16,2")
         val context = JSONObject().put("client", json)
@@ -263,44 +330,50 @@ object StreamResolver {
         return context
     }
 
-    private fun parse(root: JSONObject, client: Client): ResolvedStream? {
+    private fun parse(root: JSONObject, client: Client): List<ResolvedStream> {
         val status = root.optJSONObject("playabilityStatus")
         val state = status?.optString("status").orEmpty()
         if (state.isNotEmpty() && state != "OK") {
             val reason = status?.optString("reason").orEmpty()
             throw IOException(reason.ifBlank { state })
         }
-        val data = root.optJSONObject("streamingData") ?: return null
+        val data = root.optJSONObject("streamingData") ?: return emptyList()
         val formats = mutableListOf<JSONObject>()
         collectFormats(data.optJSONArray("adaptiveFormats"), formats)
         collectFormats(data.optJSONArray("formats"), formats)
 
-        val candidates = formats.mapNotNull { format ->
-            val mime = format.optString("mimeType")
-            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
-            if (!mime.startsWith("audio/")) return@mapNotNull null
-            val kbps = (format.optLong("bitrate") / 1000).toInt()
-            val length = format.optString("contentLength").toLongOrNull()
-            Triple(url, mime, kbps to length)
-        }
-        if (candidates.isEmpty()) return null
-
-        // M4A primero: se reproduce en cualquier Android y el etiquetado lo
-        // entiende. Dentro de ese grupo, la calidad más alta sin pasarse de 256.
-        val (url, mime, extra) = candidates
-            .filter { it.second.startsWith("audio/mp4") && it.third.first <= 256 }
-            .maxByOrNull { it.third.first }
-            ?: candidates.filter { it.second.startsWith("audio/mp4") }.maxByOrNull { it.third.first }
-            ?: candidates.maxByOrNull { it.third.first }!!
-        return ResolvedStream(
+        fun stream(format: JSONObject, url: String, mime: String) = ResolvedStream(
             url = url,
             mimeType = mime,
-            kbps = extra.first,
-            contentLength = extra.second,
+            kbps = (format.optLong("bitrate") / 1000).toInt(),
+            contentLength = format.optString("contentLength").toLongOrNull(),
             clientName = client.name,
             userAgent = client.userAgent,
             origin = client.origin,
         )
+
+        val result = mutableListOf<ResolvedStream>()
+        val audio = formats.mapNotNull { format ->
+            val mime = format.optString("mimeType")
+            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            if (!mime.startsWith("audio/")) return@mapNotNull null
+            stream(format, url, mime)
+        }
+        // M4A primero: se reproduce en cualquier Android y el etiquetado lo
+        // entiende. Dentro de ese grupo, la calidad más alta sin pasarse de 256.
+        val best = audio.filter { it.mimeType.startsWith("audio/mp4") && it.kbps <= 256 }.maxByOrNull { it.kbps }
+            ?: audio.filter { it.mimeType.startsWith("audio/mp4") }.maxByOrNull { it.kbps }
+            ?: audio.maxByOrNull { it.kbps }
+        best?.let { result += it }
+        // El resto del audio, por si el mejor exige PO token y otro no.
+        audio.filter { it !== best }.sortedByDescending { it.kbps }.take(2).forEach { result += it }
+        // Último recurso: itag 18 (360p con audio), que no pide PO token.
+        formats.firstOrNull { it.optInt("itag") == 18 }?.let { format ->
+            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" }
+            val mime = format.optString("mimeType")
+            if (url != null && mime.startsWith("video/")) result += stream(format, url, mime)
+        }
+        return result
     }
 
     private fun collectFormats(array: JSONArray?, out: MutableList<JSONObject>) {
@@ -314,6 +387,7 @@ object StreamResolver {
             name == null -> WEB
             name.startsWith("ANDROID_MUSIC") -> ANDROID_MUSIC
             name == "ANDROID_VR" -> ANDROID_VR
+            name == "ANDROID_TESTSUITE" -> ANDROID_TESTSUITE
             name.startsWith("ANDROID") -> ANDROID
             name.startsWith("IOS") -> IOS
             name == "WEB_REMIX" -> WEB_REMIX
