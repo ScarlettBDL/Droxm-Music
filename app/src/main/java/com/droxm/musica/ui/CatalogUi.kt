@@ -33,7 +33,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.droxm.musica.data.CatalogItem
 import com.droxm.musica.data.ItemKind
 import com.droxm.musica.data.Mood
@@ -236,7 +238,10 @@ fun CatalogCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                AsyncImage(item.artworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                AsyncImage(
+                    ImageRequest.Builder(LocalContext.current).data(item.artworkUrl).crossfade(180).build(),
+                    null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                )
             }
             if (song != null && song.videoId == actions.currentVideoId) NowPlayingBadge()
         }
@@ -244,13 +249,13 @@ fun CatalogCard(
             item.title,
             Modifier.padding(top = 8.dp),
             fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (artist) TextAlign.Center else TextAlign.Start,
         )
         Text(
             item.subtitle,
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (song != null) {
             DropdownMenu(menu, { menu = false }) {
@@ -380,6 +385,21 @@ private fun SkeletonBox(modifier: Modifier, shape: androidx.compose.ui.graphics.
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
 }
 
+/** Fila de relleno para listas. */
+@Composable
+fun SkeletonRow() {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SkeletonBox(Modifier.size(54.dp), RoundedCornerShape(8.dp))
+        Column(Modifier.padding(start = 12.dp)) {
+            SkeletonBox(Modifier.size(180.dp, 15.dp), RoundedCornerShape(4.dp))
+            SkeletonBox(Modifier.padding(top = 8.dp).size(120.dp, 13.dp), RoundedCornerShape(4.dp))
+        }
+    }
+}
+
 /** Estante de relleno: un título y una fila de tarjetas. */
 @Composable
 fun SkeletonShelf() {
@@ -399,7 +419,10 @@ fun SkeletonShelf() {
 
 /** Indicador de carga o error con botón de reintento, para el pie de una lista. */
 fun LazyListScope.loadStatus(loading: Boolean, error: String?, onRetry: () -> Unit) {
-    if (loading) item { SkeletonShelf() }
+    if (loading) {
+        item { SkeletonShelf() }
+        item { SkeletonShelf() }
+    }
     if (error != null) {
         item { Message(error) { Button(onRetry) { Text("Reintentar") } } }
     }

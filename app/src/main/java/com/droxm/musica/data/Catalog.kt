@@ -84,8 +84,16 @@ object Catalog {
             if (params != null) put("params", params)
         }
 
+    /**
+     * Los estantes de videos traen miniaturas que sube cualquiera y que no se pueden
+     * revisar una por una; esos estantes no se muestran en el inicio ni en explorar.
+     */
+    private val VIDEO_SHELF = Regex("v[ií]deo", RegexOption.IGNORE_CASE)
+
+    private fun List<Shelf>.withoutVideos() = filterNot { VIDEO_SHELF.containsMatchIn(it.title) }
+
     suspend fun home(session: Session?): Feed =
-        CatalogParser.feed(browse("FEmusic_home", null, session))
+        CatalogParser.feed(browse("FEmusic_home", null, session)).let { it.copy(shelves = it.shelves.withoutVideos()) }
 
     suspend fun more(token: String, session: Session?): Feed {
         val encoded = URLEncoder.encode(token, "UTF-8")
@@ -93,11 +101,11 @@ object Catalog {
             call("browse?ctoken=$encoded&continuation=$encoded&type=next", session) {
                 put("continuation", token)
             }
-        )
+        ).let { it.copy(shelves = it.shelves.withoutVideos()) }
     }
 
     suspend fun explore(session: Session?): ExplorePage {
-        val main = CatalogParser.feed(browse("FEmusic_explore", null, session)).shelves
+        val main = CatalogParser.feed(browse("FEmusic_explore", null, session)).shelves.withoutVideos()
         // Si falla la grilla de categorías, el resto de la página igual sirve.
         val moods = runCatching {
             CatalogParser.moods(browse("FEmusic_moods_and_genres", null, session))
@@ -109,7 +117,8 @@ object Catalog {
         CatalogParser.feed(browse(browseId, null, session)).shelves
 
     suspend fun page(browseId: String, params: String?, session: Session?): CatalogPage =
-        CatalogParser.page(browse(browseId, params, session), browseId)
+        // En la biblioteca los artistas llevan el prefijo "MPLA"; la página real es la del canal.
+        browseId.removePrefix("MPLA").let { id -> CatalogParser.page(browse(id, params, session), id) }
 
     suspend fun search(query: String, filter: SearchFilter, session: Session?): List<Shelf> {
         val response = call("search", session) {

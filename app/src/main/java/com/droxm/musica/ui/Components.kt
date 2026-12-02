@@ -21,7 +21,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.droxm.musica.data.Song
 
 /** Carátula con una nota de fondo, visible si el tema no tiene imagen. */
@@ -36,7 +38,10 @@ fun Artwork(model: Any?, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        AsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        AsyncImage(
+            ImageRequest.Builder(LocalContext.current).data(model).crossfade(180).build(),
+            null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        )
     }
 }
 

@@ -27,7 +27,13 @@ import com.droxm.musica.data.LocalLibrary
 import com.droxm.musica.data.Song
 import com.droxm.musica.playback.DownloadService
 import com.droxm.musica.playback.PlaybackService
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,7 +94,21 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val account = _account.asStateFlow()
     private var loginJob: Job? = null
 
-    val catalog = CatalogStore(viewModelScope, SearchHistory(app)) { session }
+    private val images = app.imageLoader
+
+    val catalog = CatalogStore(viewModelScope, SearchHistory(app), { session }) { urls ->
+        coroutineScope {
+            urls.map { url ->
+                async {
+                    // Solo al disco: al dibujar se lee de ahí, sin esperar a la red.
+                    images.execute(
+                        ImageRequest.Builder(app).data(url)
+                            .memoryCachePolicy(CachePolicy.DISABLED).build()
+                    )
+                }
+            }.awaitAll()
+        }
+    }
 
     private val settings = app.getSharedPreferences("player", Application.MODE_PRIVATE)
     private var autoplay = settings.getBoolean("autoplay", false)
@@ -106,6 +126,12 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             }
             extendQueue()
         }
+    }
+
+    init {
+        // El inicio y explorar arrancan a cargar apenas se abre la app.
+        catalog.loadHome()
+        catalog.loadExplore()
     }
 
     init {
