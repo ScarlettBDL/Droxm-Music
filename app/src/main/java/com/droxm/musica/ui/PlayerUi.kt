@@ -1,5 +1,20 @@
 package com.droxm.musica.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import coil.imageLoader
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -208,7 +223,12 @@ fun NowPlaying(
                             drawContent()
                             // La parte de abajo se funde con el fondo.
                             drawRect(
-                                Brush.verticalGradient(0.68f to Color.Black, 1f to Color.Transparent),
+                                Brush.verticalGradient(
+                                    colorStops = Array(17) { k ->
+                                        val t = k / 16f
+                                        (0.58f + 0.42f * t) to Color.Black.copy(alpha = 1f - smootherStep(t))
+                                    },
+                                ),
                                 blendMode = BlendMode.DstIn,
                             )
                         },
@@ -521,41 +541,110 @@ private fun QueueRow(
 @Composable
 private fun Backdrop(song: Song) {
     val context = LocalContext.current
-    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) }) }
-    // Deriva muy lenta: las manchas de color se mueven y el fondo no queda estático.
-    val drift by rememberInfiniteTransition(label = "drift").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse), label = "driftValue",
-    )
-    Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(700), label = "backdrop") { art ->
-        // El desenfoque se hace una sola vez sobre una imagen chiquita y queda en caché.
-        val soft = remember(art) {
-            ImageRequest.Builder(context).data(art).size(96).allowHardware(false)
-                .transformations(SoftBlur).build()
-        }
-        AsyncImage(
-            soft, null,
-            Modifier.fillMaxSize().graphicsLayer {
-                val zoom = 1.45f + 0.15f * drift
-                scaleX = zoom
-                scaleY = zoom
-                translationX = (drift - 0.5f) * 140.dp.toPx()
-                translationY = (0.5f - drift) * 100.dp.toPx()
-            },
-            contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.High,
-            colorFilter = vivid,
-        )
+    // Igual que BitChord: cuatro colores sacados de la carátula, no la foto desenfocada.
+    var target by remember(song.artwork) { mutableStateOf(MeshFallback) }
+    LaunchedEffect(song.artwork) { meshColors(context, song.artwork)?.let { target = it } }
+    val c0 by animateColorAsState(target[0], tween(1400), label = "mesh0")
+    val c1 by animateColorAsState(target[1], tween(1400), label = "mesh1")
+    val c2 by animateColorAsState(target[2], tween(1400), label = "mesh2")
+    val c3 by animateColorAsState(target[3], tween(1400), label = "mesh3")
+    val base by animateColorAsState(target[0].dimmed(), tween(1400), label = "meshBase")
+    // Las manchas se mueven un poco al abrir o cambiar de tema y después quedan quietas.
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(song.artwork) {
+        phase.animateTo(phase.value + 1.4f, tween(8000, easing = FastOutSlowInEasing))
     }
-    // Poco oscurecimiento: solo lo justo para que se lea el texto, más abajo donde van los controles.
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                0f to Color(0x14000000),
-                0.5f to Color(0x2E000000),
-                1f to Color(0x66000000),
+    val anchors = remember { listOf(Offset(0.20f, 0.25f), Offset(0.80f, 0.20f), Offset(0.75f, 0.80f), Offset(0.25f, 0.75f)) }
+    val speeds = remember { listOf(1f, -0.7f, 0.85f, -1.15f) }
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .graphicsLayer { scaleX = 1.3f; scaleY = 1.3f }
+            .background(base)
+            .blur(64.dp),
+    ) {
+        val drift = phase.value
+        listOf(c0, c1, c2, c3).forEachIndexed { i, color ->
+            val center = Offset(
+                (anchors[i].x + 0.16f * cos(drift * speeds[i] + i * 1.7f)) * size.width,
+                (anchors[i].y + 0.16f * sin(drift * speeds[i] * 0.9f + i * 2.3f)) * size.height,
             )
-        )
-    )
+            val radius = size.maxDimension * 0.62f
+            drawCircle(
+                Brush.radialGradient(
+                    colorStops = Array(17) { k ->
+                        val t = k / 16f
+                        t to color.copy(alpha = 0.85f * (1f - smootherStep(t)))
+                    },
+                    center = center, radius = radius,
+                ),
+                radius, center,
+            )
+        }
+        // Un velo suave para que el texto blanco se lea sobre carátulas claras.
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.38f))))
+    }
+}
+
+private val MeshFallback = listOf(Color(0xFF3A1C71), Color(0xFFD76D77), Color(0xFF2B5876), Color(0xFFFFAF7B))
+
+internal fun smootherStep(t: Float): Float {
+    val x = t.coerceIn(0f, 1f)
+    return x * x * x * (x * (x * 6f - 15f) + 10f)
+}
+
+private fun Color.dimmed(): Color {
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(toArgb(), hsl)
+    hsl[2] = 0.12f
+    return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+}
+
+/** Cuatro colores bien distintos de la carátula, con más saturación y luminosidad pareja. */
+private suspend fun meshColors(context: android.content.Context, art: Any?): List<Color>? {
+    val request = ImageRequest.Builder(context).data(art).size(64).allowHardware(false).build()
+    val bitmap = ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)
+        ?.bitmap ?: return null
+    return withContext(Dispatchers.Default) {
+        val w = bitmap.width; val h = bitmap.height
+        val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+        class Bin(var n: Int = 0, var r: Long = 0, var g: Long = 0, var b: Long = 0)
+        val bins = HashMap<Int, Bin>()
+        for (p in px) {
+            val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255
+            val bin = bins.getOrPut((r shr 4 shl 8) or (g shr 4 shl 4) or (b shr 4)) { Bin() }
+            bin.n++; bin.r += r; bin.g += g; bin.b += b
+        }
+        val hsl = FloatArray(3)
+        fun hslOf(c: Int) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(c, it) }
+        // Pesa más lo colorido que lo gris, para que no ganen siempre el negro o el blanco.
+        val ranked = bins.values.map { bin ->
+            val c = android.graphics.Color.rgb((bin.r / bin.n).toInt(), (bin.g / bin.n).toInt(), (bin.b / bin.n).toInt())
+            val v = hslOf(c)
+            Triple(c, v, bin.n * (0.25f + v[1]))
+        }.filter { it.second[2] in 0.08f..0.95f }.sortedByDescending { it.third }
+        val picked = mutableListOf<FloatArray>()
+        for ((_, v, _) in ranked) {
+            val close = picked.any {
+                val gap = abs(it[0] - v[0]).let { d -> minOf(d, 360f - d) }
+                gap < 15f && abs(it[2] - v[2]) < 0.12f
+            }
+            if (!close) picked += v
+            if (picked.size == 4) break
+        }
+        if (picked.isEmpty()) return@withContext null
+        var step = 1
+        while (picked.size < 4) {
+            val src = picked[(picked.size - 1) % picked.size]
+            picked += floatArrayOf((src[0] + 24f * step) % 360f, src[1], (src[2] + 0.12f * step).coerceIn(0.2f, 0.7f))
+            step++
+        }
+        picked.map { v ->
+            hsl[0] = v[0]; hsl[1] = (v[1] * 1.35f).coerceAtMost(1f); hsl[2] = v[2].coerceIn(0.28f, 0.58f)
+            Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+        }
+    }
 }
 
 /**
