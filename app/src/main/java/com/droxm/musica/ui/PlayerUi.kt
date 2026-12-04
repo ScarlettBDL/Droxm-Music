@@ -618,14 +618,26 @@ private suspend fun meshColors(context: android.content.Context, art: Any?): Lis
         }
         val hsl = FloatArray(3)
         fun hslOf(c: Int) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(c, it) }
-        // Pesa más lo colorido que lo gris, para que no ganen siempre el negro o el blanco.
-        val ranked = bins.values.map { bin ->
+        val all = bins.values.map { bin ->
             val c = android.graphics.Color.rgb((bin.r / bin.n).toInt(), (bin.g / bin.n).toInt(), (bin.b / bin.n).toInt())
-            val v = hslOf(c)
-            Triple(c, v, bin.n * (0.25f + v[1]))
-        }.filter { it.second[2] in 0.08f..0.95f }.sortedByDescending { it.third }
+            Pair(hslOf(c), bin.n)
+        }.filter { it.first[2] in 0.05f..0.96f }
+        if (all.isEmpty()) return@withContext null
+        val maxN = all.maxOf { it.second }.toFloat()
+        // Como la paleta de Android: se busca un tono vivo, uno oscuro, uno claro y uno apagado,
+        // así las cuatro manchas son distintas y no un solo color.
+        val targets = listOf(
+            floatArrayOf(0.5f, 1f), floatArrayOf(0.26f, 1f), floatArrayOf(0.74f, 1f),
+            floatArrayOf(0.26f, 0.3f), floatArrayOf(0.5f, 0.3f), floatArrayOf(0.74f, 0.3f),
+        )
+        val found = mutableListOf<Pair<FloatArray, Int>>()
+        for (t in targets) {
+            val best = all.filter { cand -> found.none { it.first === cand.first } }
+                .maxByOrNull { (v, n) -> 3f * (1f - abs(v[1] - t[1])) + 6f * (1f - abs(v[2] - t[0])) + n / maxN }
+            if (best != null && best.second >= 2) found += best
+        }
         val picked = mutableListOf<FloatArray>()
-        for ((_, v, _) in ranked) {
+        for ((v, _) in found.sortedByDescending { it.second }) {
             val close = picked.any {
                 val gap = abs(it[0] - v[0]).let { d -> minOf(d, 360f - d) }
                 gap < 15f && abs(it[2] - v[2]) < 0.12f
