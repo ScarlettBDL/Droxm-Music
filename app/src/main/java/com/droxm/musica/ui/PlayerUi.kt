@@ -393,9 +393,9 @@ private fun SongHeader(
                 fontSize = if (showArtwork) 15.sp else 20.sp, color = Dim,
             )
         }
-        if (song.isLocal) {
+        run {
             IconButton(
-                { vm.toggleFavorite(song.id) },
+                { actions.toggleFavorite(song) },
                 Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
             ) {
                 Icon(
@@ -609,7 +609,7 @@ internal fun smootherStep(t: Float): Float {
  * Desenfoque real: achica la carátula y le pasa tres veces un promedio en cajas
  * (parecido a un gaussiano). Al estirarla queda un degradado suave, sin manchas ni cuadritos.
  */
-private object SoftBlur : Transformation {
+internal object SoftBlur : Transformation {
     private const val WIDTH = 128
     private const val RADIUS = 10
     private const val PASSES = 3

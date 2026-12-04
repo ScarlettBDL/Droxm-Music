@@ -46,8 +46,10 @@ fun DetailScreen(
     actions: SongActions,
     onBack: () -> Unit,
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
+    titleOverride: String? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
-    val title = Detail.title(detail, songs)
+    val title = titleOverride ?: Detail.title(detail, songs)
     val listState = rememberLazyListState()
     val isArtist = detail.startsWith("artist:")
     val isAlbum = detail.startsWith("album:")
@@ -88,6 +90,15 @@ fun DetailScreen(
                 }
             }
             if (songs.isEmpty()) item { Message("Esta lista está vacía.") }
+            if (onDelete != null) {
+                item {
+                    TextButton(onDelete, Modifier.padding(horizontal = 12.dp)) {
+                        Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Eliminar playlist")
+                    }
+                }
+            }
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 SongRow(
                     song, song.id in favorites, actions,

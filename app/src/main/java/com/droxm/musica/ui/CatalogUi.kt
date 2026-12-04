@@ -16,6 +16,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +55,9 @@ import com.droxm.musica.data.Shelf
 /** Lo que se puede hacer con el catálogo desde cualquier pantalla. */
 class CatalogActions(
     val currentVideoId: String?,
+    val songActions: SongActions,
+    val favorites: Set<Long>,
+    val toSong: (OnlineSong) -> com.droxm.musica.data.Song,
     val play: (songs: List<OnlineSong>, index: Int, from: String) -> Unit,
     val playNext: (OnlineSong) -> Unit,
     val openPage: (browseId: String, params: String?) -> Unit,
@@ -92,12 +97,7 @@ fun ScreenHeader(
                 Text("Iniciar sesión", maxLines = 1)
             }
         } else {
-            IconButton(onAccount) {
-                Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF00695C)),
-                    contentAlignment = Alignment.Center,
-                ) { Text(accountName.take(1).uppercase().ifEmpty { "♪" }) }
-            }
+            AccountButton(accountName, onAccount)
         }
     }
 }
@@ -197,23 +197,15 @@ fun CatalogRow(
             onLongClick = { menu = true },
             isCurrent = song.videoId == actions.currentVideoId,
         ) {
-            Box {
-                IconButton({ menu = true }) {
-                    Icon(
-                        Icons.Rounded.MoreVert, "Más opciones",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Reproducir a continuación") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
-                        onClick = {
-                            menu = false
-                            actions.playNext(song)
-                        },
-                    )
-                }
+            IconButton({ menu = true }) {
+                Icon(
+                    Icons.Rounded.MoreVert, "Más opciones",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (menu) {
+                val full = remember(song.videoId) { actions.toSong(song) }
+                SongSheet(full, full.id in actions.favorites, actions.songActions) { menu = false }
             }
         }
     }
@@ -271,16 +263,9 @@ fun CatalogCard(
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (song != null) {
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Reproducir a continuación") },
-                    onClick = {
-                        menu = false
-                        actions.playNext(song)
-                    },
-                )
-            }
+        if (song != null && menu) {
+            val full = remember(song.videoId) { actions.toSong(song) }
+            SongSheet(full, full.id in actions.favorites, actions.songActions) { menu = false }
         }
     }
 }
@@ -472,5 +457,31 @@ fun LazyListScope.loadStatus(loading: Boolean, error: String?, onRetry: () -> Un
     }
     if (error != null) {
         item { Message(error) { Button(onRetry) { Text("Reintentar") } } }
+    }
+}
+
+/** La cuenta activa: inicial sobre un degradado, con un aro claro que la despega del fondo. */
+@Composable
+fun AccountButton(name: String, onClick: () -> Unit) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier
+            .padding(start = 6.dp)
+            .size(40.dp)
+            .pressScale(press)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFF1FA593), Color(0xFF00574D))))
+            .border(
+                1.5.dp,
+                Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x33FFFFFF), Color(0x99FFFFFF))),
+                CircleShape,
+            )
+            .clickable(interactionSource = press, indication = null, onClickLabel = "Cuentas", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name.take(1).uppercase().ifEmpty { "♪" },
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        )
     }
 }

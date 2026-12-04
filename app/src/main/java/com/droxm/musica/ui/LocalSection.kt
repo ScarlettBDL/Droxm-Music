@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.droxm.musica.LibraryState
 import com.droxm.musica.data.Song
 
@@ -22,6 +23,9 @@ fun LazyListScope.localSection(
     filter: String,
     currentId: Long?,
     actions: SongActions,
+    playlists: List<com.droxm.musica.data.Playlist>,
+    onlineFavorites: List<Song>,
+    onNewPlaylist: () -> Unit,
     onFilter: (String) -> Unit,
     onPermission: () -> Unit,
     onSettings: () -> Unit,
@@ -29,6 +33,34 @@ fun LazyListScope.localSection(
     onOpen: (String) -> Unit,
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
 ) {
+    // Las playlists propias no dependen del permiso: tienen temas de cualquier origen.
+    item {
+        SectionTitle("Mis playlists") {
+            IconButton(onNewPlaylist) { Icon(Icons.Rounded.Add, "Nueva playlist") }
+        }
+    }
+    if (playlists.isEmpty()) {
+        item {
+            Text(
+                "Creá una desde el menú de cualquier canción (mantenela apretada) o con el +.",
+                Modifier.padding(horizontal = 20.dp), fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    items(playlists, key = { "pl-${it.id}" }) { playlist ->
+        LocalLink(playlist.name, playlist.songs.size, playlist.songs.firstOrNull()?.artwork) {
+            onOpen(Detail.playlist(playlist.id))
+        }
+    }
+    if (onlineFavorites.isNotEmpty()) {
+        item {
+            LocalLink("Favoritos de YouTube Music", onlineFavorites.size, onlineFavorites.first().artwork) {
+                onOpen(Detail.FAVORITES)
+            }
+        }
+    }
+
     if (!granted) {
         item {
             Message("Para mostrar la música de tu celular necesito permiso para leerla.") {
@@ -90,7 +122,7 @@ fun LazyListScope.localSection(
         return
     }
 
-    val liked = library.songs.filter { it.id in library.favorites }
+    val liked = (library.songs + onlineFavorites).filter { it.id in library.favorites }.distinctBy { it.id }
     item {
         LocalLink("Canciones", library.songs.size, library.songs.first().artwork) { onOpen(Detail.ALL) }
         LocalLink("Favoritos", liked.size, liked.firstOrNull()?.artwork) { onOpen(Detail.FAVORITES) }

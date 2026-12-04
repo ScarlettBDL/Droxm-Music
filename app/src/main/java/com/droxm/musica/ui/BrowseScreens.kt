@@ -28,11 +28,18 @@ object Detail {
     const val FAVORITES = "fav:"
     fun artist(name: String) = "artist:$name"
     fun album(song: Song) = "album:${song.artwork}"
+    fun playlist(id: String) = "pl:$id"
 
-    fun songs(detail: String, all: List<Song>, favorites: Set<Long>): List<Song> {
+    /** [online]: temas de YouTube Music marcados como favoritos; [playlists]: las propias. */
+    fun songs(
+        detail: String, all: List<Song>, favorites: Set<Long>,
+        online: List<Song> = emptyList(),
+        playlists: List<com.droxm.musica.data.Playlist> = emptyList(),
+    ): List<Song> {
         val key = detail.substringAfter(':')
         return when (detail.substringBefore(':')) {
-            "fav" -> all.filter { it.id in favorites }
+            "fav" -> (all + online).filter { it.id in favorites }.distinctBy { it.id }
+            "pl" -> playlists.firstOrNull { it.id == key }?.songs.orEmpty()
             "artist" -> all.filter { it.artist == key }
             "album" -> all.filter { it.artwork.toString() == key }
             else -> all

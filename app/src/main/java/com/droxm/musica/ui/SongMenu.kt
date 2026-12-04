@@ -24,6 +24,10 @@ class SongActions(
     val playNext: (Song) -> Unit,
     val openArtist: (Song) -> Unit,
     val openAlbum: (Song) -> Unit,
+    val addToQueue: (Song) -> Unit,
+    val playlists: List<com.droxm.musica.data.Playlist>,
+    val addToPlaylist: (com.droxm.musica.data.Playlist, Song) -> Unit,
+    val createPlaylist: (name: String, first: Song?) -> Unit,
 )
 
 /** Los temas online usan ids negativos: no están en la biblioteca del teléfono. */
@@ -67,52 +71,4 @@ fun SongRow(
         isCurrent = isCurrent,
     ) { SongMenu(song, isFavorite, actions) }
     if (held) SongSheet(song, isFavorite, actions) { held = false }
-}
-
-/** Panel inferior con el tema arriba y una acción por fila. */
-@Composable
-fun SongSheet(song: Song, isFavorite: Boolean, actions: SongActions, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Artwork(song.artwork, Modifier.size(52.dp))
-                TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(start = 14.dp))
-            }
-            HorizontalDivider(Modifier.padding(top = 6.dp), 0.5.dp, GlassBorder)
-
-            @Composable
-            fun row(icon: ImageVector, label: String, action: () -> Unit) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onDismiss()
-                            action()
-                        }
-                        .padding(horizontal = 22.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon, null, Modifier.size(22.dp))
-                    Text(label, Modifier.padding(start = 18.dp), fontSize = 16.sp)
-                }
-            }
-
-            row(Icons.AutoMirrored.Rounded.PlaylistPlay, "Reproducir a continuación") { actions.playNext(song) }
-            row(Icons.Rounded.Person, "Ir al artista") { actions.openArtist(song) }
-            // Favoritos y álbum solo existen para la música del teléfono.
-            if (song.isLocal) {
-                row(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-                ) { actions.toggleFavorite(song) }
-                row(Icons.Rounded.Album, "Ir al álbum") { actions.openAlbum(song) }
-            }
-        }
-    }
 }
