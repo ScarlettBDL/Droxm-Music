@@ -203,7 +203,7 @@ fun NowPlaying(
             // Evita que los toques pasen a la pantalla de atrás.
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Backdrop(song)
+        Backdrop(song, showQueue)
 
         Crossfade(showQueue, Modifier.fillMaxSize(), animationSpec = tween(300), label = "queueArt") { queueShown ->
         if (!queueShown) {
@@ -539,32 +539,65 @@ private fun QueueRow(
  * Funciona en cualquier versión (Modifier.blur recién existe desde Android 12).
  */
 @Composable
-private fun Backdrop(song: Song) {
+private fun Backdrop(song: Song, showQueue: Boolean) {
     val context = LocalContext.current
-    // Igual que el reproductor de BitChord: la misma carátula, recortada a toda la pantalla y
-    // desenfocada, así abajo se siguen viendo las siluetas y los colores de la tapa.
-    Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(400), label = "backdrop") { art ->
-        val soft = remember(art) {
-            ImageRequest.Builder(context).data(art).size(128).allowHardware(false)
-                .transformations(SoftBlur).build()
-        }
-        AsyncImage(
-            soft, null,
-            Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.High,
-        )
-    }
-    // Velo más oscuro hacia los controles, para que el texto blanco se lea siempre.
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.34f),
-                0.55f to Color.Black.copy(alpha = 0.48f),
-                1f to Color.Black.copy(alpha = 0.64f),
-            )
-        )
+    val scrim = Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.34f),
+        0.55f to Color.Black.copy(alpha = 0.48f),
+        1f to Color.Black.copy(alpha = 0.64f),
     )
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF121212))) {
+        val artHeight = minOf(maxWidth, maxHeight * 0.48f)
+        // La carátula arranca a fundirse al 58 % de su alto; el reflejo entra justo desde ahí.
+        val top = artHeight * 0.58f
+        val boxHeight = maxHeight - top
+        val fadeHeight = artHeight * 0.42f
+        Crossfade(song.artwork, Modifier.fillMaxSize(), animationSpec = tween(400), label = "backdrop") { art ->
+            val soft = remember(art) {
+                ImageRequest.Builder(context).data(art).size(128).allowHardware(false)
+                    .transformations(SoftBlur).build()
+            }
+            if (showQueue) {
+                // Cola abierta: no hay carátula grande, la tapa desenfocada ocupa toda la pantalla.
+                Box(Modifier.fillMaxSize()) {
+                    AsyncImage(soft, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.High)
+                    Box(Modifier.fillMaxSize().background(scrim))
+                }
+            } else {
+                // Debajo de la carátula va la misma imagen dada vuelta y desenfocada, y entre las dos un fundido.
+                Box(
+                    Modifier
+                        .offset(y = top)
+                        .fillMaxWidth()
+                        .height(boxHeight)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                Brush.verticalGradient(
+                                    colorStops = Array(17) { k ->
+                                        val t = k / 16f
+                                        t to Color.Black.copy(alpha = smootherStep(t))
+                                    },
+                                    startY = 0f,
+                                    endY = fadeHeight.toPx(),
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    AsyncImage(
+                        soft, null,
+                        Modifier.fillMaxSize().graphicsLayer { scaleY = -1f },
+                        contentScale = ContentScale.FillBounds,
+                        filterQuality = FilterQuality.High,
+                    )
+                    Box(Modifier.fillMaxSize().background(scrim))
+                }
+            }
+        }
+    }
 }
 
 internal fun smootherStep(t: Float): Float {
