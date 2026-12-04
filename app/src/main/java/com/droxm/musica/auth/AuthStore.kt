@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 
 /** Sesión de YouTube Music capturada del navegador interno. */
@@ -15,7 +17,10 @@ data class Session(
     /** Identidad (canal) elegida; va como `context.user.onBehalfOfUser`. */
     val dataSyncId: String?,
     val name: String = "",
-)
+) {
+    /** Identifica la cuenta: volver a entrar con la misma la reemplaza en vez de duplicarla. */
+    val key: String get() = "${dataSyncId.orEmpty()}|$name"
+}
 
 /**
  * Guarda la sesión cifrada. Si el Keystore del equipo no funciona, la sesión dura
@@ -24,28 +29,72 @@ data class Session(
 class AuthStore(context: Context) {
     private val prefs: SharedPreferences? = open(context.applicationContext)
 
+    /** La cuenta en uso. */
     fun load(): Session? {
-        val p = prefs ?: return null
-        val cookie = p.getString("cookie", null)?.takeIf(::hasApiSid) ?: return null
-        return Session(
-            cookie,
-            p.getString("authUser", null),
-            p.getString("dataSyncId", null),
-            p.getString("name", null).orEmpty(),
-        )
+        val all = loadAll()
+        val active = prefs?.getString("active", null)
+        return all.firstOrNull { it.key == active } ?: all.firstOrNull()
     }
 
+    fun loadAll(): List<Session> {
+        val p = prefs ?: return emptyList()
+        val raw = p.getString("accounts", null)
+        if (raw == null) {
+            // Versiones anteriores guardaban una sola cuenta suelta.
+            val cookie = p.getString("cookie", null)?.takeIf(::hasApiSid) ?: return emptyList()
+            return listOf(
+                Session(
+                    cookie, p.getString("authUser", null), p.getString("dataSyncId", null),
+                    p.getString("name", null).orEmpty(),
+                )
+            )
+        }
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length()) { i ->
+                val o = array.getJSONObject(i)
+                Session(
+                    o.getString("cookie"),
+                    o.optString("authUser").ifBlank { null },
+                    o.optString("dataSyncId").ifBlank { null },
+                    o.optString("name"),
+                )
+            }.filter { hasApiSid(it.cookie) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Guarda la cuenta (reemplazando a la misma si ya estaba) y la deja como activa. */
     fun save(session: Session) {
-        prefs?.edit()
-            ?.putString("cookie", session.cookie)
-            ?.putString("authUser", session.authUser)
-            ?.putString("dataSyncId", session.dataSyncId)
-            ?.putString("name", session.name)
-            ?.apply()
+        write(loadAll().filter { it.key != session.key } + session, session.key)
+    }
+
+    fun activate(key: String) {
+        prefs?.edit()?.putString("active", key)?.apply()
+    }
+
+    fun remove(key: String) {
+        val rest = loadAll().filter { it.key != key }
+        val active = prefs?.getString("active", null)
+        write(rest, if (active == key) rest.firstOrNull()?.key else active)
     }
 
     fun clear() {
         prefs?.edit()?.clear()?.apply()
+    }
+
+    private fun write(accounts: List<Session>, active: String?) {
+        val array = JSONArray()
+        accounts.forEach {
+            array.put(
+                JSONObject().put("cookie", it.cookie).put("authUser", it.authUser.orEmpty())
+                    .put("dataSyncId", it.dataSyncId.orEmpty()).put("name", it.name)
+            )
+        }
+        prefs?.edit()
+            ?.remove("cookie")?.remove("authUser")?.remove("dataSyncId")?.remove("name")
+            ?.putString("accounts", array.toString())
+            ?.putString("active", active)
+            ?.apply()
     }
 
     private fun open(context: Context): SharedPreferences? {

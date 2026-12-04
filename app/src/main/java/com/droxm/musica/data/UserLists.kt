@@ -1,0 +1,166 @@
+package com.droxm.musica.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+
+data class Playlist(val id: String, val name: String, val songs: List<Song>)
+
+/**
+ * Favoritos y playlists propias. Viven en el proceso (los lee tanto la pantalla como la
+ * notificación), así que un cambio en un lado se ve enseguida en el otro.
+ */
+object UserLists {
+    private var ready = false
+    private lateinit var favoriteStore: Favorites
+    private lateinit var dir: File
+    private val disk = Executors.newSingleThreadExecutor()
+
+    private val _favorites = MutableStateFlow<Set<Long>>(emptySet())
+    val favorites: StateFlow<Set<Long>> = _favorites.asStateFlow()
+
+    /** Copia de los temas online favoritos: no están en el teléfono, así que hay que guardarlos. */
+    private val _saved = MutableStateFlow<List<Song>>(emptyList())
+    val saved: StateFlow<List<Song>> = _saved.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+
+    @Synchronized
+    fun init(context: Context) {
+        if (ready) return
+        favoriteStore = Favorites(context.applicationContext)
+        dir = context.applicationContext.filesDir
+        _favorites.value = favoriteStore.load()
+        _saved.value = readSongs(File(dir, "saved.json"))
+        _playlists.value = runCatching {
+            val array = JSONArray(File(dir, "playlists.json").takeIf { it.exists() }?.readText() ?: "[]")
+            List(array.length()) { i ->
+                val o = array.getJSONObject(i)
+                Playlist(o.getString("id"), o.getString("name"), songsOf(o.getJSONArray("songs")))
+            }
+        }.getOrDefault(emptyList())
+        ready = true
+    }
+
+    fun toggleFavorite(song: Song) {
+        val on = song.id !in _favorites.value
+        _favorites.value = if (on) _favorites.value + song.id else _favorites.value - song.id
+        favoriteStore.save(_favorites.value)
+        if (song.id < 0) {
+            _saved.value = if (on) listOf(song) + _saved.value.filter { it.id != song.id }
+            else _saved.value.filter { it.id != song.id }
+            writeAsync("saved.json", songsJson(_saved.value).toString())
+        }
+    }
+
+    fun createPlaylist(name: String, first: Song? = null): Playlist {
+        val playlist = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { "Mi playlist" }, listOfNotNull(first))
+        _playlists.value = _playlists.value + playlist
+        persistPlaylists()
+        return playlist
+    }
+
+    fun addToPlaylist(id: String, song: Song) {
+        _playlists.value = _playlists.value.map {
+            if (it.id != id || it.songs.any { s -> s.id == song.id }) it else it.copy(songs = it.songs + song)
+        }
+        persistPlaylists()
+    }
+
+    fun removeFromPlaylist(id: String, songId: Long) {
+        _playlists.value = _playlists.value.map {
+            if (it.id != id) it else it.copy(songs = it.songs.filter { s -> s.id != songId })
+        }
+        persistPlaylists()
+    }
+
+    fun deletePlaylist(id: String) {
+        _playlists.value = _playlists.value.filter { it.id != id }
+        persistPlaylists()
+    }
+
+    private fun persistPlaylists() {
+        val array = JSONArray()
+        _playlists.value.forEach {
+            array.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("songs", songsJson(it.songs))
+            )
+        }
+        writeAsync("playlists.json", array.toString())
+    }
+
+    private fun writeAsync(name: String, text: String) {
+        disk.execute { runCatching { File(dir, name).writeText(text) } }
+    }
+
+    private fun readSongs(file: File): List<Song> = runCatching {
+        songsOf(JSONArray(file.takeIf { it.exists() }?.readText() ?: "[]"))
+    }.getOrDefault(emptyList())
+}
+
+fun songsJson(songs: List<Song>): JSONArray = JSONArray().also { array -> songs.forEach { array.put(it.toJson()) } }
+
+fun songsOf(array: JSONArray): List<Song> =
+    List(array.length()) { songFromJson(array.getJSONObject(it)) }
+
+fun Song.toJson(): JSONObject = JSONObject()
+    .put("id", id).put("title", title).put("artist", artist).put("album", album)
+    .put("duration", durationMs).put("uri", uri.toString()).put("art", artwork.toString())
+    .put("added", addedAt)
+
+fun songFromJson(o: JSONObject) = Song(
+    id = o.getLong("id"),
+    title = o.optString("title"),
+    artist = o.optString("artist"),
+    album = o.optString("album"),
+    durationMs = o.optLong("duration"),
+    uri = Uri.parse(o.optString("uri")),
+    artwork = o.optString("art").takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY,
+    addedAt = o.optLong("added"),
+)
+
+/** El tema que está en un [MediaItem] de la cola, con todo lo necesario para volver a armarlo. */
+fun MediaItem.toSong(): Song? {
+    val id = mediaId.toLongOrNull() ?: return null
+    val uri = requestMetadata.mediaUri ?: localConfiguration?.uri ?: return null
+    return Song(
+        id = id,
+        title = mediaMetadata.title?.toString().orEmpty(),
+        artist = mediaMetadata.artist?.toString().orEmpty(),
+        album = mediaMetadata.albumTitle?.toString().orEmpty(),
+        durationMs = 0,
+        uri = uri,
+        artwork = mediaMetadata.artworkUri ?: Uri.EMPTY,
+        addedAt = 0,
+    )
+}
+
+/** Lo último que sonaba, para que la barra de abajo siga ahí al volver a abrir la app. */
+class PlayerMemory(context: Context) {
+    private val prefs = context.getSharedPreferences("last_queue", Context.MODE_PRIVATE)
+
+    fun save(songs: List<Song>, index: Int, positionMs: Long) {
+        prefs.edit()
+            .putString("songs", songsJson(songs).toString())
+            .putInt("index", index)
+            .putLong("position", positionMs)
+            .apply()
+    }
+
+    class Saved(val songs: List<Song>, val index: Int, val positionMs: Long)
+
+    fun load(): Saved? = runCatching {
+        val songs = songsOf(JSONArray(prefs.getString("songs", null) ?: return null))
+        if (songs.isEmpty()) null
+        else Saved(songs, prefs.getInt("index", 0).coerceIn(0, songs.lastIndex), prefs.getLong("position", 0))
+    }.getOrNull()
+}

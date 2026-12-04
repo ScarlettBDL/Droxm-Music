@@ -21,8 +21,21 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import android.os.Bundle
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
+import androidx.media3.session.SessionResult
+import com.droxm.musica.data.UserLists
+import com.droxm.musica.data.toSong
+import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.droxm.musica.MainActivity
 import com.droxm.musica.data.Http
 import com.droxm.musica.data.PlayLog
@@ -38,6 +51,7 @@ class PlaybackService : MediaSessionService() {
     private var audioCache: SimpleCache? = null
     private var streamFactory: CacheDataSource.Factory? = null
     private val prefetcher = Executors.newSingleThreadExecutor()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @Volatile
     private var prefetching: CacheWriter? = null
@@ -66,6 +80,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         PlayLog.init(this)
+        UserLists.init(this)
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -150,14 +165,41 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 PlayLog.w("player", "tema ${item?.localConfiguration?.uri?.lastPathSegment} razón=$reason")
                 prefetchNext(player)
+                refreshButtons()
             }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshButtons()
         })
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         session = MediaSession.Builder(this, player).setSessionActivity(openApp)
-            .setCallback(RestoreUri)
+            .setCallback(Controls)
             .build()
+        refreshButtons()
+        // El corazón de la notificación sigue a los favoritos aunque se cambien desde la app.
+        scope.launch { UserLists.favorites.collect { refreshButtons() } }
+    }
+
+    /** Corazón y aleatorio junto a los controles de la notificación. */
+    private fun refreshButtons() {
+        val active = session ?: return
+        val player = active.player
+        val id = player.currentMediaItem?.mediaId?.toLongOrNull()
+        val favorite = id != null && id in UserLists.favorites.value
+        val heart = CommandButton.Builder(
+            if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+        )
+            .setDisplayName(if (favorite) "Quitar de favoritos" else "Agregar a favoritos")
+            .setSessionCommand(SessionCommand(CMD_FAVORITE, Bundle.EMPTY))
+            .build()
+        val shuffle = CommandButton.Builder(
+            if (player.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF
+        )
+            .setDisplayName(if (player.shuffleModeEnabled) "Aleatorio activado" else "Aleatorio")
+            .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
+            .build()
+        active.setCustomLayout(ImmutableList.of(heart, shuffle))
     }
 
     /** Cambia el marcador por la URL de audio y los encabezados que exige googlevideo. */
@@ -173,8 +215,36 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
-    /** Reconstruye la URI de cada tema al llegar desde el controller. */
-    private object RestoreUri : MediaSession.Callback {
+    /** Reconstruye la URI de cada tema y atiende los botones propios de la notificación. */
+    private val Controls = object : MediaSession.Callback {
+        override fun onConnect(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val commands = SessionCommands.Builder()
+                .addAllPredefinedCommands()
+                .add(SessionCommand(CMD_FAVORITE, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.accept(
+                commands, Player.Commands.Builder().addAllCommands().build(),
+            )
+        }
+
+        override fun onCustomCommand(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            val player = mediaSession.player
+            when (customCommand.customAction) {
+                CMD_FAVORITE -> player.currentMediaItem?.toSong()?.let(UserLists::toggleFavorite)
+                CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -198,6 +268,7 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         prefetching?.cancel()
+        scope.cancel()
         prefetcher.shutdownNow()
         audioCache?.release()
         audioCache = null
@@ -207,6 +278,8 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** Esquema propio para los temas que todavía no tienen URL. */
         const val STREAM_SCHEME = "droxm-stream"
+        private const val CMD_FAVORITE = "droxm.favorite"
+        private const val CMD_SHUFFLE = "droxm.shuffle"
         private const val CACHE_BYTES = 3L * 1024 * 1024 * 1024
         private const val MAX_RETRIES = 3
 

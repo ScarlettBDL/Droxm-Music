@@ -108,6 +108,9 @@ fun MusicApp(vm: MusicViewModel) {
     val onlineLibrary by vm.catalog.library.collectAsStateWithLifecycle()
     val pages by vm.catalog.pages.collectAsStateWithLifecycle()
     val onlineSongs by vm.onlineSongs.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val onlineFavorites by vm.savedSongs.collectAsStateWithLifecycle()
+    var newPlaylist by remember { mutableStateOf(false) }
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
     // Cuando termina una descarga, la biblioteca la levanta sin esperar a reabrir.
     LaunchedEffect(savedDownloads.size) {
@@ -153,7 +156,7 @@ fun MusicApp(vm: MusicViewModel) {
         focus.clearFocus()
     }
     val actions = SongActions(
-        toggleFavorite = { vm.toggleFavorite(it.id) },
+        toggleFavorite = vm::toggleFavorite,
         playNext = vm::playNext,
         openArtist = { song ->
             if (song.isLocal) {
@@ -172,6 +175,10 @@ fun MusicApp(vm: MusicViewModel) {
             if (tab != Tab.LIBRARY) goTo(Tab.LIBRARY)
             open(Detail.album(it))
         },
+        addToQueue = vm::addToQueue,
+        playlists = playlists,
+        addToPlaylist = vm::addToPlaylist,
+        createPlaylist = vm::createPlaylist,
     )
     val play: (List<Song>, Int, String) -> Unit = { songs, index, from ->
         playingFrom = from
@@ -186,6 +193,9 @@ fun MusicApp(vm: MusicViewModel) {
 
     val catalogActions = CatalogActions(
         currentVideoId = current?.uri?.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment,
+        songActions = actions,
+        favorites = library.favorites,
+        toSong = vm::asSong,
         play = playOnline,
         playNext = vm::playNextOnline,
         openPage = { id, params -> open(PAGE + pageKey(id, params)) },
@@ -235,10 +245,14 @@ fun MusicApp(vm: MusicViewModel) {
                             onRetry = { vm.catalog.loadPage(key, force = true) },
                         )
                     } else {
+                        val playlist = playlists.firstOrNull { route == Detail.playlist(it.id) }
                         DetailScreen(
-                            route, Detail.songs(route, library.songs, library.favorites),
+                            route,
+                            Detail.songs(route, library.songs, library.favorites, onlineFavorites, playlists),
                             library.favorites, player.currentId, padding, actions,
                             onBack = goBack, onPlay = play,
+                            titleOverride = playlist?.name,
+                            onDelete = playlist?.let { p -> { goBack(); vm.deletePlaylist(p.id) } },
                         )
                     }
                 }
@@ -267,6 +281,7 @@ fun MusicApp(vm: MusicViewModel) {
                     ) {
                         localSection(
                             library, granted, localFilter, player.currentId, actions,
+                            playlists, onlineFavorites, { newPlaylist = true },
                             onFilter = { localFilter = it },
                             onPermission = requestAudio,
                             onSettings = {
@@ -329,35 +344,44 @@ fun MusicApp(vm: MusicViewModel) {
         }
 
         if (accountDialog) {
-            AlertDialog(
-                onDismissRequest = { accountDialog = false },
-                title = { Text(account.name.orEmpty()) },
-                text = { Text("La cuenta se usa para buscar, reproducir y descargar música online.") },
-                confirmButton = {
-                    TextButton({
-                        accountDialog = false
-                        clearBrowserSession()
-                        vm.signOut()
-                    }) { Text("Cerrar sesión") }
+            AccountSheet(
+                accounts = account.accounts,
+                onSwitch = {
+                    accountDialog = false
+                    vm.switchAccount(it)
                 },
-                dismissButton = {
-                    Row {
-                        TextButton({
-                            accountDialog = false
-                            val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
-                            context.startActivity(
-                                Intent.createChooser(
-                                    Intent(Intent.ACTION_SEND).setType("text/plain")
-                                        .putExtra(Intent.EXTRA_TEXT, log),
-                                    "Compartir registro",
-                                ),
-                            )
-                        }) { Text("Compartir registro") }
-                        TextButton({ accountDialog = false }) { Text("Volver") }
-                    }
+                onAdd = {
+                    accountDialog = false
+                    // El navegador interno conserva la sesión anterior: se limpia para poder elegir otra.
+                    clearBrowserSession()
+                    loggingIn = true
                 },
+                onSignOut = {
+                    accountDialog = false
+                    clearBrowserSession()
+                    vm.signOut(it)
+                },
+                onShareLog = {
+                    accountDialog = false
+                    val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
+                            "Compartir registro",
+                        ),
+                    )
+                },
+                onDismiss = { accountDialog = false },
             )
         }
+
+        if (newPlaylist) NewPlaylistDialog(
+            onCreate = { name ->
+                newPlaylist = false
+                vm.createPlaylist(name)
+            },
+            onDismiss = { newPlaylist = false },
+        )
 
         AnimatedVisibility(
             visible = expanded && current != null,

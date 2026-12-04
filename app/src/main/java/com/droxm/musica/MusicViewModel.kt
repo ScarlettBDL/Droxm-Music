@@ -18,7 +18,10 @@ import com.droxm.musica.auth.Session
 import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.data.Catalog
 import com.droxm.musica.data.Downloads
-import com.droxm.musica.data.Favorites
+import com.droxm.musica.data.PlayerMemory
+import com.droxm.musica.data.Playlist
+import com.droxm.musica.data.UserLists
+import com.droxm.musica.data.toSong
 import com.droxm.musica.data.History
 import com.droxm.musica.data.SearchHistory
 import com.droxm.musica.data.OnlineSong
@@ -56,11 +59,15 @@ data class PlayerState(
     val autoplay: Boolean = false,
 )
 
+data class AccountItem(val key: String, val name: String, val active: Boolean)
+
 data class AccountState(
     /** Nombre de la cuenta conectada; null sin sesión. */
     val name: String? = null,
     val verifying: Boolean = false,
     val error: String? = null,
+    /** Todas las cuentas guardadas, para cambiar entre ellas. */
+    val accounts: List<AccountItem> = emptyList(),
 )
 
 data class LibraryState(
@@ -75,14 +82,17 @@ data class QueueEntry(val index: Int, val songId: Long)
 
 class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = LocalLibrary(app)
-    private val favoriteStore = Favorites(app)
+    private val memory = PlayerMemory(app)
 
     private val historyStore = History(app)
 
     private val _library = MutableStateFlow(
-        LibraryState(favorites = favoriteStore.load(), history = historyStore.load())
+        LibraryState(favorites = UserLists.also { it.init(app) }.favorites.value, history = historyStore.load())
     )
     val library = _library.asStateFlow()
+    val playlists = UserLists.playlists
+    /** Temas online marcados como favoritos (los locales salen de la biblioteca). */
+    val savedSongs = UserLists.saved
     private val _player = MutableStateFlow(PlayerState())
     val player = _player.asStateFlow()
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
@@ -94,6 +104,15 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val authStore = AuthStore(app)
     private var session: Session? = authStore.load()
     private val _account = MutableStateFlow(AccountState(name = session?.name))
+    private fun publishAccounts() {
+        val active = session?.key
+        _account.update { state ->
+            state.copy(
+                name = session?.name,
+                accounts = authStore.loadAll().map { AccountItem(it.key, it.name.ifBlank { "Cuenta" }, it.key == active) },
+            )
+        }
+    }
     val account = _account.asStateFlow()
     private var loginJob: Job? = null
 
@@ -128,6 +147,11 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 syncQueue()
             }
             extendQueue()
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                )
+            ) rememberQueue()
         }
     }
 
@@ -147,18 +171,43 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     controller = it
                     it.addListener(listener)
+                    restoreQueue(it)
                     sync()
                     syncQueue()
                 }
                 .onFailure { e -> _library.update { it.copy(error = "No se pudo iniciar el reproductor: ${e.message}") } }
         }, ContextCompat.getMainExecutor(app))
 
+        publishAccounts()
+        viewModelScope.launch { UserLists.favorites.collect { f -> _library.update { it.copy(favorites = f) } } }
         viewModelScope.launch {
+            var ticks = 0
             while (isActive) {
+                if (controller?.isPlaying == true && ++ticks % 10 == 0) rememberQueue()
                 if (controller?.isPlaying == true || controller?.playbackState == Player.STATE_BUFFERING) sync()
                 delay(500)
             }
         }
+    }
+
+    /** Guarda la cola y el punto en que iba, para recuperarlos si la app se cierra. */
+    private fun rememberQueue() {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        val songs = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).toSong() }
+        if (songs.isEmpty() || songs.size != c.mediaItemCount) return
+        // Una cola enorme no hace falta entera: alcanza con lo que rodea al tema actual.
+        val from = (c.currentMediaItemIndex - 20).coerceAtLeast(0)
+        val part = songs.drop(from).take(120)
+        memory.save(part, c.currentMediaItemIndex - from, c.currentPosition.coerceAtLeast(0))
+    }
+
+    /** Si el reproductor arrancó vacío, vuelve a poner lo último que sonaba, en pausa. */
+    private fun restoreQueue(c: MediaController) {
+        if (c.mediaItemCount > 0) return
+        val saved = memory.load() ?: return
+        _onlineSongs.update { known -> known + saved.songs.associateBy { it.id } }
+        c.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index, saved.positionMs)
     }
 
     private fun sync() {
@@ -246,6 +295,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 StreamResolver.session = verified
                 StreamResolver.forget()
                 _account.value = AccountState(name = verified.name)
+                publishAccounts()
                 catalog.reset()
                 onSuccess()
             } catch (e: CancellationException) {
@@ -263,13 +313,37 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _account.update { it.copy(verifying = false, error = null) }
     }
 
-    fun signOut() {
+    /** Cierra la sesión de una cuenta (por defecto la activa) y pasa a otra si queda alguna. */
+    fun signOut(key: String? = session?.key) {
         loginJob?.cancel()
-        session = null
-        authStore.clear()
-        StreamResolver.session = null
+        if (key == null) return
+        val wasActive = key == session?.key
+        authStore.remove(key)
+        if (wasActive) {
+            val next = authStore.loadAll().firstOrNull()
+            if (next != null) activate(next) else {
+                session = null
+                StreamResolver.session = null
+                StreamResolver.forget()
+                _account.value = AccountState()
+                catalog.reset()
+            }
+        }
+        publishAccounts()
+    }
+
+    fun switchAccount(key: String) {
+        if (key == session?.key) return
+        authStore.loadAll().firstOrNull { it.key == key }?.let(::activate)
+    }
+
+    private fun activate(next: Session) {
+        session = next
+        authStore.activate(next.key)
+        StreamResolver.session = next
         StreamResolver.forget()
-        _account.value = AccountState()
+        _account.update { it.copy(name = next.name, verifying = false, error = null) }
+        publishAccounts()
         catalog.reset()
     }
 
@@ -281,6 +355,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playNext(song: Song) {
         val c = controller ?: return
+        register(song)
         if (c.mediaItemCount == 0) {
             play(listOf(song), 0)
         } else {
@@ -356,12 +431,36 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleFavorite(id: Long) {
-        _library.update {
-            it.copy(favorites = if (id in it.favorites) it.favorites - id else it.favorites + id)
-        }
-        favoriteStore.save(_library.value.favorites)
+    fun toggleFavorite(song: Song) {
+        register(song)
+        UserLists.toggleFavorite(song)
     }
+
+    /** Los temas que no son de la biblioteca hay que recordarlos para poder dibujarlos. */
+    private fun register(song: Song) {
+        if (song.id < 0) _onlineSongs.update { known -> known + (song.id to song) }
+    }
+
+    fun addToQueue(song: Song) {
+        val c = controller ?: return
+        register(song)
+        if (c.mediaItemCount == 0) play(listOf(song), 0) else c.addMediaItem(song.toMediaItem())
+    }
+
+    fun createPlaylist(name: String, first: Song? = null) {
+        first?.let(::register)
+        UserLists.createPlaylist(name, first)
+    }
+
+    fun addToPlaylist(playlist: Playlist, song: Song) {
+        register(song)
+        UserLists.addToPlaylist(playlist.id, song)
+    }
+
+    fun deletePlaylist(id: String) = UserLists.deletePlaylist(id)
+
+    /** Pasa un resultado online a [Song], para usarlo en el menú y en la cola. */
+    fun asSong(result: OnlineSong): Song = result.toSong()
 
     override fun onCleared() {
         controller?.removeListener(listener)
