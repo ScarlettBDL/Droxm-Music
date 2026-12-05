@@ -1,0 +1,54 @@
+set -x
+mkdir -p /tmp/media shots
+i=0
+for spec in "Neon Nights|The Radios|0x8844aa" "Paper Planes|The Radios|0x8844aa" "Cold Coffee|Lime Club|0x227766" "Sunday Drive|Lime Club|0x227766" "Red Door|Marta Sol|0xaa3333" "Static|Northern Kid|0x224488" "Glass Garden|Velvet Fox|0xbb7722" "Midnight Bus|Otto|0x555577"; do
+  i=$((i+1)); IFS='|' read -r t a c <<< "$spec"
+  ffmpeg -loglevel error -y -f lavfi -i "color=c=$c:s=600x600" -vf "drawbox=x=90:y=90:w=220:h=220:color=white@0.6:t=fill,drawbox=x=260:y=250:w=240:h=240:color=black@0.35:t=fill" -frames:v 1 /tmp/c.jpg
+  ffmpeg -loglevel error -y -f lavfi -i sine=frequency=$((200+i*40)):duration=150 -i /tmp/c.jpg -map 0 -map 1 -c:a libmp3lame -b:a 64k -c:v copy -id3v2_version 3 -metadata title="$t" -metadata artist="$a" -metadata album="$a LP" -disposition:v attached_pic /tmp/media/$i.mp3
+done
+adb push /tmp/media/. /sdcard/Music/
+for f in 1 2 3 4 5 6 7 8; do adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/$f.mp3; done
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell pm grant com.droxm.musica android.permission.POST_NOTIFICATIONS
+adb shell pm grant com.droxm.musica android.permission.READ_MEDIA_AUDIO
+adb shell pm grant com.droxm.musica android.permission.READ_EXTERNAL_STORAGE
+adb shell cmd locale set-app-locales com.droxm.musica --locales es-AR
+adb logcat -c
+adb shell am start -W -n com.droxm.musica/.MainActivity
+sleep 20
+tap() { # toca el primer nodo cuyo texto o descripción sea $1
+  adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml /tmp/ui.xml
+  xy=$(python3 - "$1" <<'PY'
+import sys, re, xml.etree.ElementTree as E
+for n in E.parse('/tmp/ui.xml').iter('node'):
+    if sys.argv[1] in (n.get('text'), n.get('content-desc')):
+        x1,y1,x2,y2 = map(int, re.findall(r'\d+', n.get('bounds'))); print((x1+x2)//2, (y1+y2)//2); break
+PY
+)
+  [ -n "$xy" ] && adb shell input tap $xy || echo "NOTFOUND $1"
+  sleep 4
+}
+tapfila() { adb shell input tap 400 $1; }
+shot() { # además de la captura, imprime en el log qué hay en pantalla y dónde
+  adb exec-out screencap -p > shots/$1.png
+  rm -f /tmp/ui.xml; adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml /tmp/ui.xml
+  python3 - "$1" <<'PY'
+import sys, xml.etree.ElementTree as E
+for n in E.parse('/tmp/ui.xml').iter('node'):
+    label = n.get('text') or n.get('content-desc')
+    if label: print('UI', sys.argv[1], n.get('package').split('.')[-1], repr(label), n.get('bounds'))
+PY
+}
+teclado() { adb shell dumpsys input_method | grep -E -o "mInputShown=[a-z]+" | head -1 | sed "s/^/UI $1 teclado /"; }
+
+tap "Biblioteca"; sleep 3
+tap "Local"; sleep 4
+adb shell input swipe 540 1500 540 700 300; sleep 2
+tapfila 1000; sleep 6
+tapfila 1330; sleep 6; shot 02-sonando
+tap "Cold Coffee"; sleep 4; shot 03-reproductor
+tap "Letra"; sleep 12; shot 04-letra
+tap "Cola de reproducción"; sleep 3; shot 05-cola
+tap "Letra"; sleep 3; shot 06-letra-otra-vez
+adb logcat -d | grep -A30 "FATAL EXCEPTION" | sed "s/^/CRASH /"
+echo FIN
