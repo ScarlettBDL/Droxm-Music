@@ -64,7 +64,8 @@ data class PlayerState(
 )
 
 /** La letra del tema [songId]: cargando, encontrada o inexistente. */
-data class LyricsState(val songId: Long = 0, val loading: Boolean = false, val result: LyricsResult? = null)
+/** [forced] es la fuente elegida a mano para este tema; null = automático según las prioridades. */
+data class LyricsState(val songId: Long = 0, val loading: Boolean = false, val result: LyricsResult? = null, val forced: String? = null)
 
 /** Temporizador para dormir: a una hora fija o al terminar el tema que suena. */
 data class SleepState(val endsAt: Long? = null, val afterTrack: Boolean = false) {
@@ -525,8 +526,12 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     /** Busca la letra del tema en las fuentes activas (ver Ajustes → Letras). */
     fun loadLyrics(song: Song) {
         if (_lyrics.value.songId == song.id) return
+        fetchLyrics(song, null)
+    }
+
+    private fun fetchLyrics(song: Song, forced: String?) {
         lyricsJob?.cancel()
-        _lyrics.value = LyricsState(song.id, loading = true)
+        _lyrics.value = LyricsState(song.id, loading = true, forced = forced)
         val online = song.id < 0
         val track = LyricsTrack(
             key = if (online) song.uri.lastPathSegment.orEmpty() else "${song.title}|${song.artist}",
@@ -537,15 +542,20 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             videoId = if (online) song.uri.lastPathSegment else null,
         )
         lyricsJob = viewModelScope.launch {
-            val result = runCatching { Lyrics.repository.find(track) }.getOrNull()
-            _lyrics.value = LyricsState(song.id, false, result)
+            val result = runCatching {
+                if (forced == null) Lyrics.repository.find(track)
+                else Lyrics.all.firstOrNull { it.id == forced }?.let { provider ->
+                    kotlinx.coroutines.withTimeout(9_000) { provider.search(track) }
+                }?.takeIf { it.lines.isNotEmpty() }
+            }.getOrNull()
+            _lyrics.value = LyricsState(song.id, false, result, forced)
         }
     }
 
-    fun retryLyrics(song: Song) {
-        _lyrics.value = LyricsState()
-        loadLyrics(song)
-    }
+    /** Pide la letra a una fuente puntual (o null para volver al automático) solo para este tema. */
+    fun chooseLyricsSource(song: Song, providerId: String?) = fetchLyrics(song, providerId)
+
+    fun retryLyrics(song: Song) = fetchLyrics(song, _lyrics.value.forced)
 
     fun clearPlayHistory() {
         historyStore.save(emptyList())

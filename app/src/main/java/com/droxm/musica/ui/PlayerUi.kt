@@ -29,6 +29,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.zIndex
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.delay
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -62,6 +71,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -182,6 +192,29 @@ fun NowPlaying(
     // Qué muestra el panel que reemplaza a la carátula: la cola o la letra.
     var panel by rememberSaveable { mutableStateOf("queue") }
     var options by remember { mutableStateOf(false) }
+    // Con la letra abierta, tras 5 s sin tocar (o al leer hacia abajo) se esconden los controles.
+    var immersive by remember { mutableStateOf(false) }
+    var lastTouch by remember { mutableStateOf(0L) }
+    val lyricsOn = showQueue && panel == "lyrics"
+    val hide = immersive && lyricsOn
+    LaunchedEffect(lyricsOn, immersive, lastTouch) {
+        if (!lyricsOn) immersive = false
+        else if (!immersive) {
+            delay(5_000)
+            immersive = true
+        }
+    }
+    val scrollHint = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    if (available.y < -6f) immersive = true else if (available.y > 6f) immersive = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    var providerMenu by remember { mutableStateOf(false) }
     val sleep by vm.sleep.collectAsStateWithLifecycle()
     if (options) PlayerOptionsSheet(vm, sleep) { options = false }
     // Va después del BackHandler del reproductor, así "atrás" primero cierra la cola.
@@ -198,6 +231,19 @@ fun NowPlaying(
             .fillMaxSize()
             .graphicsLayer { translationY = offset.value }
             .background(Color.Black)
+            .pointerInput(Unit) {
+                // Mira los toques sin consumirlos: reinicia la cuenta y, con los controles
+                // escondidos, un toque en la franja de abajo los trae de vuelta.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        lastTouch = System.nanoTime()
+                        if (immersive && event.changes.any { it.pressed && it.position.y > size.height * 0.78f }) {
+                            immersive = false
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -277,8 +323,14 @@ fun NowPlaying(
                 ) { queueShown ->
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (queueShown) {
-                    SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
-                    if (panel == "lyrics") LyricsPanel(song, state, vm, Modifier.fillMaxWidth().weight(1f))
+                    AnimatedVisibility(
+                        !hide,
+                        enter = expandVertically(tween(300)) + fadeIn(tween(300)),
+                        exit = shrinkVertically(tween(300)) + fadeOut(tween(200)),
+                    ) {
+                        SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
+                    }
+                    if (panel == "lyrics") LyricsPanel(song, state, vm, Modifier.fillMaxWidth().weight(1f), scrollHint)
                     else QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
                 } else {
                     if (from.isNotEmpty()) {
@@ -295,6 +347,15 @@ fun NowPlaying(
                 }
                 }
 
+                AnimatedVisibility(
+                    !hide,
+                    enter = expandVertically(tween(300)) + fadeIn(tween(300)),
+                    exit = shrinkVertically(tween(300)) + fadeOut(tween(200)),
+                ) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (lyricsOn) {
+                    LyricsSourceTab(song, vm, providerMenu) { providerMenu = it }
+                }
                 // Separación entre el título (o la cola) y la barra de posición.
                 Spacer(Modifier.height(if (showQueue) 10.dp else 64.dp * scale))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
@@ -343,6 +404,8 @@ fun NowPlaying(
                     sleepOn = sleep.active,
                 )
                 Spacer(Modifier.height(2.dp))
+                }
+                }
             }
         }
     }
@@ -823,8 +886,13 @@ private fun BottomActions(
     val context = LocalContext.current
     val device = outputName(context)
     Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Hueco del mismo ancho que el botón de la cola, para centrar el grupo.
-        Spacer(Modifier.size(48.dp))
+        // Letra a la izquierda, espejo del botón de la cola a la derecha.
+        IconButton(
+            onLyrics,
+            Modifier.clip(CircleShape).background(if (lyricsOpen) Color(0x33FFFFFF) else Color.Transparent),
+        ) {
+            Icon(Icons.Rounded.Lyrics, "Letra", tint = Color(0xE6FFFFFF))
+        }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.clip(CircleShape).background(Color(0x22FFFFFF)),
@@ -841,7 +909,6 @@ private fun BottomActions(
                         vm::cycleRepeat,
                     )
                     PillDivider()
-                    PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
                     // La reproducción infinita se arma con la música del teléfono.
                     if (canAutoplay) {
                         PillDivider()
@@ -851,8 +918,6 @@ private fun BottomActions(
                     PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
                     PillDivider()
                     PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
-                    PillDivider()
-                    PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
                     PillDivider()
                     PillButton(Icons.Rounded.Timer, "Velocidad y temporizador", state.speed != 1f || sleepOn, onOptions)
                 }
@@ -908,5 +973,39 @@ private fun openBluetoothSettings(context: Context) {
     try {
         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
     } catch (_: ActivityNotFoundException) {
+    }
+}
+
+/** "Letra" con una raya debajo que marca el botón; al tocarlo se elige de qué fuente sale la letra. */
+@Composable
+private fun LyricsSourceTab(song: Song, vm: MusicViewModel, open: Boolean, setOpen: (Boolean) -> Unit) {
+    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+    val current = lyrics.result?.source
+    Box(Modifier.padding(bottom = 10.dp)) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = "Cambiar de proveedor de letra") { setOpen(true) }
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                if (current != null) "Letra · $current" else "Letra",
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            )
+            Box(Modifier.padding(top = 3.dp).size(34.dp, 3.dp).clip(CircleShape).background(Color.White))
+        }
+        DropdownMenu(open, { setOpen(false) }) {
+            DropdownMenuItem(
+                text = { Text(if (lyrics.forced == null) "Automático  ✓" else "Automático") },
+                onClick = { setOpen(false); if (lyrics.forced != null) vm.chooseLyricsSource(song, null) },
+            )
+            com.droxm.musica.data.lyrics.Lyrics.ordered().forEach { provider ->
+                DropdownMenuItem(
+                    text = { Text(if (lyrics.forced == provider.id) "${provider.name}  ✓" else provider.name) },
+                    onClick = { setOpen(false); vm.chooseLyricsSource(song, provider.id) },
+                )
+            }
+        }
     }
 }
