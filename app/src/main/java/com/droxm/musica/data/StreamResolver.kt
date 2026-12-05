@@ -132,8 +132,8 @@ object StreamResolver {
     /** Versión bloqueante: la usa el `ResolvingDataSource` de ExoPlayer. */
     fun resolveBlocking(videoId: String): ResolvedStream {
         cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
+        if ((blocked[videoId] ?: 0L) > System.currentTimeMillis()) throw IOException(BLOCKED_MESSAGE)
         var last: Exception? = null
-        var fallback: ResolvedStream? = null
         for (client in clients()) {
             val t0 = System.currentTimeMillis()
             try {
@@ -161,18 +161,15 @@ object StreamResolver {
                     return chosen
                 }
                 demote(client)
-                if (fallback == null) fallback = options.first()
             } catch (e: Exception) {
                 PlayLog.w("resolve", "$videoId ${client.name}: ${e.message} (${System.currentTimeMillis() - t0} ms)")
                 demote(client)
                 last = e
             }
         }
-        // Ningún cliente pasó la prueba: se usa el primero igual (suena el primer minuto).
-        fallback?.let {
-            cache[videoId] = Cached(it, System.currentTimeMillis())
-            return it
-        }
+        // Ningún cliente dio una URL que sirva: se avisa y se espera un rato antes de volver a golpear a YouTube.
+        blocked[videoId] = System.currentTimeMillis() + BLOCK_MS
+        if (last == null) throw IOException(BLOCKED_MESSAGE)
         throw IOException("No se pudo obtener el audio${last?.message?.let { ": $it" } ?: ""}")
     }
 
@@ -180,35 +177,35 @@ object StreamResolver {
         demoted[client.name] = System.currentTimeMillis() + DEMOTE_MS
     }
 
-    private val verified = ConcurrentHashMap<String, Long>()
-    private val rejected = ConcurrentHashMap<String, Long>()
     private const val PROBE_AT = 1_572_864L
 
     /**
-     * googlevideo corta con 403 todo pedido que pasa del primer MB si la URL pide
-     * PO token. Se prueba un pedido de 1 KB más allá de ese punto antes de elegirla.
+     * googlevideo corta con 403 los pedidos que pasan del primer MB (y a veces desde el byte 0)
+     * cuando la URL exige PO token. Antes de elegir una URL se piden 1 KB del principio y 1 KB
+     * lejos del principio (cerca del final si el archivo es chico). Siempre se prueba: un archivo
+     * chico o de largo desconocido no es garantía de que funcione.
      */
     private fun probe(stream: ResolvedStream): Boolean {
-        val length = stream.contentLength ?: return true
-        if (length < PROBE_AT + 4096) return true
-        val key = "${stream.clientName}:${stream.mediaType}"
-        val now = System.currentTimeMillis()
-        if ((verified[key] ?: 0L) > now) return true
-        if ((rejected[key] ?: 0L) > now) return false
-        val request = Request.Builder().url(stream.url)
-            .header("Range", "bytes=$PROBE_AT-${PROBE_AT + 1023}")
-            .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
-            .build()
-        return try {
-            Http.client.newCall(request).execute().use { response ->
-                val ok = response.code in 200..299
-                if (ok) verified[key] = now + 30 * 60 * 1000L else rejected[key] = now + 10 * 60 * 1000L
-                ok
+        val length = stream.contentLength
+        val far = if (length != null) minOf(PROBE_AT, maxOf(0L, length - 1024)) else PROBE_AT
+        val ok = listOf(0L, far).distinct().all { at ->
+            try {
+                val request = Request.Builder().url(stream.url)
+                    .header("Range", "bytes=$at-${at + 1023}")
+                    .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
+                    .build()
+                Http.client.newCall(request).execute().use { it.code in 200..299 || it.code == 416 }
+            } catch (e: IOException) {
+                true // sin red no se puede juzgar; que decida el reproductor
             }
-        } catch (e: IOException) {
-            true // sin red no se puede juzgar; que decida el reproductor
         }
+        return ok
     }
+
+    /** Temas para los que ningún cliente dio una URL que pasara la prueba: no se reintenta enseguida. */
+    private val blocked = ConcurrentHashMap<String, Long>()
+    private const val BLOCK_MS = 45_000L
+    private const val BLOCKED_MESSAGE = "YouTube bloqueó este tema (pide un token que la app no genera)"
 
     /** El cliente que debe acompañar la descarga de bytes de [url]. */
     fun mediaHeadersFor(url: String): Map<String, String> = clientFor(url).let { client ->
@@ -244,7 +241,7 @@ object StreamResolver {
 
     /** Clientes cuya URL googlevideo rechazó hace poco: van al final un rato. */
     private val demoted = ConcurrentHashMap<String, Long>()
-    private const val DEMOTE_MS = 5 * 60 * 1000L
+    private const val DEMOTE_MS = 60 * 1000L
 
     private fun clients(): List<Client> {
         // Con sesión se prueba primero WEB_REMIX (usa la cookie y la calidad de la
