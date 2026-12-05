@@ -101,7 +101,11 @@ import coil.request.ImageRequest
 import com.droxm.musica.MusicViewModel
 import com.droxm.musica.PlayerState
 import com.droxm.musica.QueueEntry
+import com.droxm.musica.data.Backdrop
+import com.droxm.musica.data.Prefs
 import com.droxm.musica.data.Song
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -110,6 +114,7 @@ private val Dim = Color(0x99FFFFFF)
 @Composable
 fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () -> Unit) {
     val open by rememberUpdatedState(onOpen)
+    val progressColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
     Row(
         Modifier
             .fillMaxWidth()
@@ -130,7 +135,7 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
                 // El avance del tema como un relleno suave que crece de izquierda a derecha.
                 val fraction = if (state.durationMs > 0) state.positionMs / state.durationMs.toFloat() else 0f
                 drawRect(
-                    Color(0x33FA4B64),
+                    progressColor,
                     size = Size(size.width * fraction.coerceIn(0f, 1f), size.height),
                 )
             }
@@ -174,6 +179,9 @@ fun NowPlaying(
     // Mientras se arrastra, la barra no sigue la posición real.
     var drag by remember(song.id) { mutableStateOf<Float?>(null) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
+    val sleep by vm.sleep.collectAsStateWithLifecycle()
+    if (options) PlayerOptionsSheet(vm, sleep) { options = false }
     // Va después del BackHandler del reproductor, así "atrás" primero cierra la cola.
     BackHandler(enabled = showQueue) { showQueue = false }
     val duration = state.durationMs.coerceAtLeast(1).toFloat()
@@ -210,8 +218,9 @@ fun NowPlaying(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // En pantallas bajas o apaisadas la carátula se achica para que entren los controles.
                 val artHeight = minOf(maxWidth, maxHeight * 0.48f)
-                val hiRes = remember(song.artwork) {
-                    ImageRequest.Builder(context).data(highRes(song.artwork, 1200)).crossfade(350).build()
+                val hiResOn by Prefs.hiResArt.collectAsStateWithLifecycle()
+                val hiRes = remember(song.artwork, hiResOn) {
+                    ImageRequest.Builder(context).data(highRes(song.artwork, if (hiResOn) 1200 else 544)).crossfade(350).build()
                 }
                 Box(
                     Modifier
@@ -321,6 +330,8 @@ fun NowPlaying(
                     onArtist = { actions.openArtist(song) },
                     canAutoplay = song.isLocal,
                     onQueue = { showQueue = !showQueue },
+                    onOptions = { options = true },
+                    sleepOn = sleep.active,
                 )
                 Spacer(Modifier.height(2.dp))
             }
@@ -426,11 +437,26 @@ private fun QueueList(
     val currentPosition = queue.indexOfFirst { it.index == state.currentIndex }
     val current = queue.getOrNull(currentPosition)
     val upNext = if (current == null) emptyList() else queue.drop(currentPosition + 1)
+    var saving by remember { mutableStateOf(false) }
+    if (saving) {
+        NewPlaylistDialog(
+            onCreate = { name ->
+                saving = false
+                vm.saveQueueAsPlaylist(name)
+            },
+            onDismiss = { saving = false },
+        )
+    }
 
     LazyColumn(modifier) {
         item {
             Column(Modifier.padding(horizontal = 28.dp).padding(top = 10.dp)) {
-                Text("Cola", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cola", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    QueueChip(Icons.AutoMirrored.Rounded.PlaylistAdd, "Guardar") { saving = true }
+                    Spacer(Modifier.width(8.dp))
+                    QueueChip(Icons.Rounded.ClearAll, "Limpiar") { vm.clearQueue() }
+                }
                 QueueLabel("Reproduciendo")
             }
         }
@@ -467,6 +493,19 @@ private fun QueueList(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun QueueChip(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(Color(0x22FFFFFF)).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
     }
 }
 
@@ -546,6 +585,7 @@ private fun Backdrop(song: Song, showQueue: Boolean) {
         0.55f to Color.Black.copy(alpha = 0.48f),
         1f to Color.Black.copy(alpha = 0.64f),
     )
+    val style by Prefs.backdrop.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF121212))) {
         val artHeight = minOf(maxWidth, maxHeight * 0.48f)
         // La carátula arranca a fundirse al 58 % de su alto; el reflejo entra justo desde ahí.
@@ -557,7 +597,9 @@ private fun Backdrop(song: Song, showQueue: Boolean) {
                 ImageRequest.Builder(context).data(art).size(128).allowHardware(false)
                     .transformations(SoftBlur).build()
             }
-            if (showQueue) {
+            if (!showQueue && style == Backdrop.DARK) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1A1A1E), Color.Black))))
+            } else if (showQueue || style == Backdrop.COVER) {
                 // Cola abierta: no hay carátula grande, la tapa desenfocada ocupa toda la pantalla.
                 Box(Modifier.fillMaxSize()) {
                     AsyncImage(soft, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -764,6 +806,8 @@ private fun BottomActions(
     onArtist: () -> Unit,
     canAutoplay: Boolean,
     onQueue: () -> Unit,
+    onOptions: () -> Unit,
+    sleepOn: Boolean,
 ) {
     val context = LocalContext.current
     val device = outputName(context)
@@ -794,6 +838,8 @@ private fun BottomActions(
                     PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
                     PillDivider()
                     PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                    PillDivider()
+                    PillButton(Icons.Rounded.Timer, "Velocidad y temporizador", state.speed != 1f || sleepOn, onOptions)
                 }
             }
         }

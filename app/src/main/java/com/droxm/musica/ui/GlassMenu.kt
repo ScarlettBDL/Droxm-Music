@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import android.widget.Toast
@@ -90,7 +91,7 @@ fun GlassDialog(
         val haptics = LocalHapticFeedback.current
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (com.droxm.musica.data.Prefs.haptics.value) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             shown = true
         }
         val t by animateFloatAsState(
@@ -175,7 +176,13 @@ private fun GlassRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** El menú que se abre al mantener apretado un tema (o con los tres puntos). */
 @Composable
-fun SongSheet(song: Song, isFavorite: Boolean, actions: SongActions, onDismiss: () -> Unit) {
+fun SongSheet(
+    song: Song,
+    isFavorite: Boolean,
+    actions: SongActions,
+    onRemove: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     fun done(message: String, action: () -> Unit) {
         onDismiss()
@@ -225,6 +232,25 @@ fun SongSheet(song: Song, isFavorite: Boolean, actions: SongActions, onDismiss: 
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(0.8.dp).background(Color(0x33FFFFFF)))
                     GlassRow(Icons.Rounded.Person, "Ir al artista") { onDismiss(); actions.openArtist(song) }
                     if (song.isLocal) GlassRow(Icons.Rounded.Album, "Ir al álbum") { onDismiss(); actions.openAlbum(song) }
+                    GlassRow(Icons.Rounded.Share, "Compartir") {
+                        onDismiss()
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                        if (song.isLocal) {
+                            send.setType("audio/*").putExtra(android.content.Intent.EXTRA_STREAM, song.uri)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } else {
+                            send.setType("text/plain").putExtra(
+                                android.content.Intent.EXTRA_TEXT,
+                                "${song.title} — ${song.artist}\nhttps://music.youtube.com/watch?v=${song.uri.lastPathSegment}",
+                            )
+                        }
+                        runCatching {
+                            context.startActivity(android.content.Intent.createChooser(send, "Compartir").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                    if (onRemove != null) {
+                        GlassRow(Icons.Rounded.RemoveCircleOutline, "Quitar de esta playlist") { onDismiss(); onRemove() }
+                    }
                 }
             } else {
                 PlaylistPicker(
@@ -301,5 +327,55 @@ private fun PlaylistPicker(
                 if (already) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp))
             }
         }
+    }
+}
+
+private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/** Velocidad y temporizador para dormir; se usa en el reproductor y en los ajustes. */
+@Composable
+fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.SleepState, speed: Float) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text("Velocidad", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontSize = 14.sp, color = Color(0xB3FFFFFF))
+        val speedNames = SPEEDS.map { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }
+        Pills(
+            speedNames.indices.toList(),
+            SPEEDS.indexOfFirst { it == speed }.coerceAtLeast(0),
+            { speedNames[it] },
+        ) { vm.setSpeed(SPEEDS[it]) }
+        Text(
+            if (sleep.active) "Temporizador: activo" else "Temporizador para dormir",
+            Modifier.padding(horizontal = 22.dp, vertical = 8.dp).padding(top = 6.dp),
+            fontSize = 14.sp, color = Color(0xB3FFFFFF),
+        )
+        val options = listOf("Apagado", "15 min", "30 min", "45 min", "1 h", "Fin del tema")
+        val selected = when {
+            sleep.afterTrack -> 5
+            sleep.endsAt == null -> 0
+            else -> {
+                val left = (sleep.endsAt - System.currentTimeMillis()) / 60_000
+                when { left > 45 -> 4; left > 30 -> 3; left > 15 -> 2; else -> 1 }
+            }
+        }
+        Pills(options.indices.toList(), selected, { options[it] }) { i ->
+            when (i) {
+                0 -> vm.setSleep(null)
+                1 -> vm.setSleep(15)
+                2 -> vm.setSleep(30)
+                3 -> vm.setSleep(45)
+                4 -> vm.setSleep(60)
+                else -> vm.setSleep(null, afterTrack = true)
+            }
+        }
+    }
+}
+
+@Composable
+fun PlayerOptionsSheet(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.SleepState, onDismiss: () -> Unit) {
+    val state by vm.player.collectAsStateWithLifecycle()
+    GlassDialog(onDismiss) {
+        Text("Reproducción", Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        SpeedAndSleep(vm, sleep, state.speed)
+        Spacer(Modifier.height(14.dp))
     }
 }

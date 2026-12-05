@@ -80,6 +80,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         PlayLog.init(this)
         UserLists.init(this)
+        com.droxm.musica.data.Prefs.init(this)
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -120,6 +121,8 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
+        player.skipSilenceEnabled = com.droxm.musica.data.Prefs.skipSilence.value
+        scope.launch { com.droxm.musica.data.Prefs.skipSilence.collect { player.skipSilenceEnabled = it } }
         // Si el tema llega como itag 18 (audio + video), el video se descarta.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)

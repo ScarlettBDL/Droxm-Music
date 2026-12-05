@@ -42,6 +42,7 @@ fun SongMenu(
     modifier: Modifier = Modifier,
     horizontal: Boolean = false,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onRemove: (() -> Unit)? = null,
 ) {
     var open by remember(song.id) { mutableStateOf(false) }
     IconButton({ open = true }, modifier) {
@@ -51,7 +52,7 @@ fun SongMenu(
             tint = tint,
         )
     }
-    if (open) SongSheet(song, isFavorite, actions) { open = false }
+    if (open) SongSheet(song, isFavorite, actions, onRemove) { open = false }
 }
 
 /** Fila de un tema: se toca para reproducir y se mantiene apretada para ver las opciones. */
@@ -62,6 +63,7 @@ fun SongRow(
     actions: SongActions,
     onClick: () -> Unit,
     isCurrent: Boolean = false,
+    onRemove: (() -> Unit)? = null,
 ) {
     var held by remember(song.id) { mutableStateOf(false) }
     TrackRow(
@@ -69,6 +71,6 @@ fun SongRow(
         onClick = onClick,
         onLongClick = { held = true },
         isCurrent = isCurrent,
-    ) { SongMenu(song, isFavorite, actions) }
-    if (held) SongSheet(song, isFavorite, actions) { held = false }
+    ) { SongMenu(song, isFavorite, actions, onRemove = onRemove) }
+    if (held) SongSheet(song, isFavorite, actions, onRemove) { held = false }
 }

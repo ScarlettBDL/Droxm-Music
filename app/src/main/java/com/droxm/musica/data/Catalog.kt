@@ -136,7 +136,15 @@ object Catalog {
      */
     private val VIDEO_SHELF = Regex("v[ií]deo", RegexOption.IGNORE_CASE)
 
-    private fun List<Shelf>.withoutVideos() = filterNot { VIDEO_SHELF.containsMatchIn(it.title) }
+    private fun List<Shelf>.withoutVideos() =
+        if (!Prefs.hideVideos.value) this else filterNot { VIDEO_SHELF.containsMatchIn(it.title) }
+
+    /** Borra las respuestas guardadas del catálogo. */
+    fun clearCache() {
+        dir?.listFiles()?.forEach { it.delete() }
+    }
+
+    fun cacheBytes(): Long = dir?.listFiles()?.sumOf { it.length() } ?: 0L
 
     suspend fun home(session: Session?): Feed =
         CatalogParser.feed(browse("FEmusic_home", null, session)).let { it.copy(shelves = it.shelves.withoutVideos()) }

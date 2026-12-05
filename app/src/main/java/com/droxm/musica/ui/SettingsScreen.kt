@@ -1,0 +1,279 @@
+package com.droxm.musica.ui
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.droxm.musica.AccountState
+import com.droxm.musica.MusicViewModel
+import com.droxm.musica.data.Backdrop
+import com.droxm.musica.data.Prefs
+
+private val CardColor = Color(0xFF1C1C1E)
+
+@Composable
+private fun Group(title: String, vararg rows: @Composable () -> Unit) {
+    Text(
+        title.uppercase(),
+        Modifier.padding(start = 36.dp, top = 22.dp, bottom = 8.dp),
+        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Column(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp)).background(CardColor)
+            .border(BorderStroke(0.8.dp, GlassBorder), RoundedCornerShape(22.dp)),
+    ) {
+        rows.forEachIndexed { i, row ->
+            row()
+            if (i < rows.lastIndex) {
+                Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(0.5.dp).background(GlassBorder))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(
+    icon: ImageVector,
+    color: Color,
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(color),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(19.dp), tint = Color.White) }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun SwitchTile(
+    icon: ImageVector, color: Color, title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit,
+) = Tile(icon, color, title, subtitle, onClick = { onChange(!value) }) { Switch(value, onChange) }
+
+@Composable
+private fun Chevron() = Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+fun SettingsScreen(
+    vm: MusicViewModel,
+    account: AccountState,
+    padding: PaddingValues,
+    onBack: () -> Unit,
+    onAccount: () -> Unit,
+) {
+    val context = LocalContext.current
+    val accent by Prefs.accent.collectAsStateWithLifecycle()
+    val backdrop by Prefs.backdrop.collectAsStateWithLifecycle()
+    val hideVideos by Prefs.hideVideos.collectAsStateWithLifecycle()
+    val hiRes by Prefs.hiResArt.collectAsStateWithLifecycle()
+    val haptics by Prefs.haptics.collectAsStateWithLifecycle()
+    val skipSilence by Prefs.skipSilence.collectAsStateWithLifecycle()
+    val player by vm.player.collectAsStateWithLifecycle()
+    val sleep by vm.sleep.collectAsStateWithLifecycle()
+    var cacheTick by remember { mutableIntStateOf(0) }
+    val cacheBytes by produceState(0L, cacheTick) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.cacheBytes() } }
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver")
+            }
+            Text("Ajustes", Modifier.padding(start = 4.dp), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Group(
+            "Cuenta",
+            {
+                Tile(
+                    Icons.Rounded.Person, Color(0xFF00897B),
+                    account.name ?: "Iniciar sesión",
+                    if (account.accounts.size > 1) "${account.accounts.size} cuentas guardadas" else "Cuentas de YouTube Music",
+                    onClick = onAccount,
+                ) { Chevron() }
+            },
+        )
+
+        Group(
+            "Apariencia",
+            {
+                Tile(Icons.Rounded.Palette, Color(0xFFAF52DE), "Color de acento", Prefs.ACCENTS[accent].name) {}
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 14.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Prefs.ACCENTS.forEachIndexed { i, option ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(option.color)
+                                .border(if (i == accent) 2.5.dp else 0.dp, Color.White, CircleShape)
+                                .clickable { Prefs.setAccent(i) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (i == accent) {
+                                Icon(
+                                    Icons.Rounded.Check, option.name, Modifier.size(18.dp),
+                                    tint = if (option.color.luminanceCompat() > 0.6f) Color.Black else Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                Tile(Icons.Rounded.BlurOn, Color(0xFF0A84FF), "Fondo del reproductor", backdrop.label) {}
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Pills(Backdrop.entries, backdrop, { it.label }, Prefs::setBackdrop, Modifier.padding(0.dp))
+                }
+            },
+            {
+                SwitchTile(
+                    Icons.Rounded.HighQuality, Color(0xFFFF9F0A), "Carátula en alta calidad",
+                    "Más nítida en el reproductor; gasta más datos", hiRes, Prefs::setHiResArt,
+                )
+            },
+            {
+                SwitchTile(
+                    Icons.Rounded.Vibration, Color(0xFF8E8E93), "Vibración",
+                    "Al mantener apretada una canción", haptics, Prefs::setHaptics,
+                )
+            },
+        )
+
+        Group(
+            "Reproducción",
+            {
+                Tile(Icons.Rounded.Speed, Color(0xFF30B0C7), "Velocidad y temporizador", null) {}
+                Column(Modifier.padding(start = 40.dp, bottom = 10.dp)) { SpeedAndSleep(vm, sleep, player.speed) }
+            },
+            {
+                SwitchTile(
+                    Icons.Rounded.FastForward, Color(0xFF34C759), "Saltar silencios",
+                    "Acorta los silencios dentro de las canciones", skipSilence, Prefs::setSkipSilence,
+                )
+            },
+            {
+                SwitchTile(
+                    Icons.Rounded.AllInclusive, Color(0xFFFF375F), "Reproducción infinita",
+                    "Al terminar la cola sigue con música del teléfono", player.autoplay,
+                ) { vm.toggleAutoplay() }
+            },
+        )
+
+        Group(
+            "Contenido",
+            {
+                SwitchTile(
+                    Icons.Rounded.VideocamOff, Color(0xFFFF453A), "Ocultar videos musicales",
+                    "Quita esos estantes del inicio y de explorar", hideVideos,
+                ) {
+                    Prefs.setHideVideos(it)
+                    vm.refreshCatalog()
+                }
+            },
+            {
+                Tile(Icons.Rounded.History, Color(0xFF5E5CE6), "Borrar historial de reproducción", null, onClick = {
+                    vm.clearPlayHistory()
+                    Toast.makeText(context, "Historial borrado", Toast.LENGTH_SHORT).show()
+                })
+            },
+            {
+                Tile(Icons.Rounded.SearchOff, Color(0xFF5E5CE6), "Borrar búsquedas recientes", null, onClick = {
+                    vm.catalog.clearRecent()
+                    Toast.makeText(context, "Búsquedas borradas", Toast.LENGTH_SHORT).show()
+                })
+            },
+        )
+
+        Group(
+            "Almacenamiento",
+            {
+                Tile(
+                    Icons.Rounded.DeleteSweep, Color(0xFFFF9500), "Vaciar caché de imágenes y catálogo",
+                    "Ocupa ${formatBytes(cacheBytes)}",
+                    onClick = {
+                        vm.clearCaches()
+                        cacheTick++
+                        Toast.makeText(context, "Caché vaciada", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            },
+        )
+
+        Group(
+            "Acerca de",
+            {
+                Tile(Icons.Rounded.Info, Color(0xFF8E8E93), "Droxm Music", if (version.isNotBlank()) "Versión $version" else null)
+            },
+            {
+                Tile(Icons.Rounded.BugReport, Color(0xFF8E8E93), "Compartir registro", "Para revisar fallos de reproducción", onClick = {
+                    val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
+                            "Compartir registro",
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }) { Chevron() }
+            },
+        )
+    }
+}
+
+private fun Color.luminanceCompat(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> "%.1f MB".format(bytes / 1024f / 1024f)
+}
