@@ -101,7 +101,7 @@ class CatalogStore(
                 // Primero lo último que se vio, para que no haya espera; después se actualiza.
                 if (_home.value.shelves.isEmpty()) {
                     Catalog.cachedHome(session())?.takeIf { it.shelves.isNotEmpty() }?.let { stale ->
-                        _home.update { it.copy(shelves = stale.shelves, loading = false) }
+                        _home.update { it.copy(shelves = fixedOrder(stale.shelves), loading = false) }
                     }
                 }
                 var feed = Catalog.home(session())
@@ -119,7 +119,7 @@ class CatalogStore(
                     }
                 }
                 settle(artOf(shelves))
-                _home.value = HomeState(shelves = shelves, continuation = feed.continuation)
+                _home.value = HomeState(shelves = fixedOrder(shelves), continuation = feed.continuation)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -128,6 +128,15 @@ class CatalogStore(
                 }
             }
         }
+    }
+
+    /** YouTube cambia de lugar estas dos entre pedidos; acá quedan siempre en el mismo orden relativo. */
+    private fun fixedOrder(shelves: List<Shelf>): List<Shelf> {
+        fun find(vararg keys: String) = shelves.indexOfFirst { shelf -> keys.any { shelf.title.contains(it, ignoreCase = true) } }
+        val mixes = find("mixes de canciones")
+        val again = find("vuelve a escucharlo", "escúchalo de nuevo", "listen again")
+        if (mixes < 0 || again < 0 || mixes < again) return shelves
+        return shelves.toMutableList().also { it[mixes] = shelves[again]; it[again] = shelves[mixes] }
     }
 
     fun moreHome() {
@@ -140,7 +149,7 @@ class CatalogStore(
                 val feed = Catalog.more(token, session())
                 _home.update {
                     it.copy(
-                        shelves = it.shelves + feed.shelves,
+                        shelves = fixedOrder(it.shelves + feed.shelves),
                         continuation = feed.continuation,
                         loadingMore = false,
                     )

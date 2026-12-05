@@ -2,7 +2,20 @@ package com.droxm.musica.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import com.droxm.musica.data.lyrics.Lyrics
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +54,9 @@ fun LyricsPanel(
 ) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     LaunchedEffect(song.id) { vm.loadLyrics(song) }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    LyricsSourceTab(song, vm)
+    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
         val result = lyrics.result
         when {
             lyrics.songId != song.id || lyrics.loading ->
@@ -54,30 +69,49 @@ fun LyricsPanel(
                     color = Color.White, fontWeight = FontWeight.SemiBold,
                 )
             }
-            else -> LyricsList(result, state.positionMs, scrollHint) { vm.seekTo(it) }
+            else -> LyricsList(result, state.positionMs, state.isPlaying, scrollHint) { vm.seekTo(it) }
         }
+    }
     }
 }
 
 @Composable
 private fun LyricsList(
-    result: LyricsResult, positionMs: Long,
+    result: LyricsResult, positionMs: Long, playing: Boolean,
     scrollHint: androidx.compose.ui.input.nestedscroll.NestedScrollConnection?, onSeek: (Long) -> Unit,
 ) {
     val lines = result.lines
     val synced = result.sync != Sync.NONE
+    // Reloj propio entre dos avisos del reproductor, para que el pintado de las palabras sea fluido.
+    var clock by remember { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, playing) {
+        clock = positionMs
+        if (playing) {
+            val base = System.nanoTime()
+            while (isActive) {
+                withFrameNanos { }
+                clock = positionMs + (System.nanoTime() - base) / 1_000_000
+            }
+        }
+    }
     val active = if (synced) lines.indexOfLast { it.timeMs <= positionMs + 150 } else -1
     val listState = rememberLazyListState()
     LaunchedEffect(active, lines) {
         if (active >= 0) {
-            val third = listState.layoutInfo.viewportSize.height / 3
-            listState.animateScrollToItem(active, -third)
+            // Quedan dos líneas anteriores a la vista, la actual y el resto debajo.
+            var target = active
+            var left = 2
+            while (target > 0 && left > 0) {
+                target--
+                if (lines[target].text.isNotBlank()) left--
+            }
+            listState.animateScrollToItem(target, 0)
         }
     }
     LazyColumn(
         Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }, listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
         itemsIndexed(lines) { index, line ->
-            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, index == active, synced, positionMs, onSeek)
+            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, index, index == active, synced, clock, onSeek)
         }
         item {
             Text(
@@ -89,18 +123,31 @@ private fun LyricsList(
 }
 
 @Composable
-private fun LyricRow(line: LyricLine, isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit) {
-    val alpha by animateFloatAsState(if (!synced || isActive) 1f else 0.38f, tween(300), label = "lyricAlpha")
+private fun LyricRow(line: LyricLine, index: Int, isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit) {
+    val alpha by animateFloatAsState(if (!synced || isActive) 1f else 0.38f, tween(450), label = "lyricAlpha")
+    val scale by animateFloatAsState(if (synced && !isActive) 0.94f else 1f, tween(450), label = "lyricScale")
+    // Al aparecer cada línea entra con un fundido, una tras otra.
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(minOf(index, 10) * 45L); shown = true }
+    val entry by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "lyricEntry")
     val text = if (isActive && line.words.isNotEmpty()) {
         buildAnnotatedString {
-            line.words.forEach { word ->
-                withStyle(SpanStyle(color = if (positionMs >= word.startMs) Color.White else Dimmed)) { append(word.text) }
+            line.words.forEachIndexed { i, word ->
+                val end = word.endMs ?: line.words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
+                val p = ((positionMs - word.startMs).toFloat() / (end - word.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                withStyle(SpanStyle(color = lerp(Dimmed, Color.White, p))) { append(word.text) }
             }
         }
     } else buildAnnotatedString { append(line.text) }
     Text(
         text,
         Modifier.fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale; scaleY = scale
+                transformOrigin = TransformOrigin(if (line.alignment == VoiceAlignment.OTHER) 1f else 0f, 0.5f)
+                translationY = (1f - entry) * 24f
+            }
+            .alpha(entry)
             .let {
                 if (synced) it.clickable(remember { MutableInteractionSource() }, null) { onSeek(line.timeMs) } else it
             }
@@ -111,4 +158,43 @@ private fun LyricRow(line: LyricLine, isActive: Boolean, synced: Boolean, positi
         fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium,
         textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
     )
+}
+
+/** "Letra" con una raya debajo, a la izquierda; al tocarlo se elige de qué fuente sale la letra. */
+@Composable
+fun LyricsSourceTab(song: Song, vm: MusicViewModel) {
+    var open by remember { mutableStateOf(false) }
+    val setOpen = { v: Boolean -> open = v }
+    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+    val current = lyrics.result?.source
+    // 14 dp de aquí + 14 dp de relleno del botón: el texto cae en el margen de 28 dp del título.
+    Box(Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 10.dp), contentAlignment = Alignment.CenterStart) {
+        Column(
+            Modifier
+                .width(IntrinsicSize.Max)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = "Cambiar de proveedor de letra") { setOpen(true) }
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                if (current != null) "Letra · $current" else "Letra",
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            )
+            Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White))
+        }
+        if (open) {
+            LyricsSourceSheet(
+                song = song,
+                forced = lyrics.forced,
+                current = current,
+                providers = Lyrics.ordered(),
+                onPick = { id ->
+                    setOpen(false)
+                    if (id != lyrics.forced) vm.chooseLyricsSource(song, id)
+                },
+                onDismiss = { setOpen(false) },
+            )
+        }
+    }
 }
