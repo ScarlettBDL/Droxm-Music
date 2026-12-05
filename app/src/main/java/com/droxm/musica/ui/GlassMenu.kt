@@ -342,7 +342,8 @@ fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.S
             speedNames.indices.toList(),
             SPEEDS.indexOfFirst { it == speed }.coerceAtLeast(0),
             { speedNames[it] },
-        ) { vm.setSpeed(SPEEDS[it]) }
+            onSelect = { vm.setSpeed(SPEEDS[it]) },
+        )
         Text(
             if (sleep.active) "Temporizador: activo" else "Temporizador para dormir",
             Modifier.padding(horizontal = 22.dp, vertical = 8.dp).padding(top = 6.dp),
@@ -357,7 +358,7 @@ fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.S
                 when { left > 45 -> 4; left > 30 -> 3; left > 15 -> 2; else -> 1 }
             }
         }
-        Pills(options.indices.toList(), selected, { options[it] }) { i ->
+        Pills(options.indices.toList(), selected, { options[it] }, onSelect = { i ->
             when (i) {
                 0 -> vm.setSleep(null)
                 1 -> vm.setSleep(15)
@@ -366,7 +367,7 @@ fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.S
                 4 -> vm.setSleep(60)
                 else -> vm.setSleep(null, afterTrack = true)
             }
-        }
+        })
     }
 }
 
