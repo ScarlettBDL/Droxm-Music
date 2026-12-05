@@ -19,6 +19,9 @@ import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.data.Catalog
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.PlayerMemory
+import com.droxm.musica.data.lyrics.Lyrics
+import com.droxm.musica.data.lyrics.LyricsResult
+import com.droxm.musica.data.lyrics.LyricsTrack
 import com.droxm.musica.data.Playlist
 import com.droxm.musica.data.UserLists
 import com.droxm.musica.data.toSong
@@ -60,6 +63,9 @@ data class PlayerState(
     val speed: Float = 1f,
 )
 
+/** La letra del tema [songId]: cargando, encontrada o inexistente. */
+data class LyricsState(val songId: Long = 0, val loading: Boolean = false, val result: LyricsResult? = null)
+
 /** Temporizador para dormir: a una hora fija o al terminar el tema que suena. */
 data class SleepState(val endsAt: Long? = null, val afterTrack: Boolean = false) {
     val active: Boolean get() = endsAt != null || afterTrack
@@ -97,6 +103,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     )
     val library = _library.asStateFlow()
     val playlists = UserLists.playlists
+    private val _lyrics = MutableStateFlow(LyricsState())
+    val lyrics = _lyrics.asStateFlow()
+    private var lyricsJob: Job? = null
     private val _sleep = MutableStateFlow(SleepState())
     val sleep = _sleep.asStateFlow()
     private var sleepJob: Job? = null
@@ -192,6 +201,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }, ContextCompat.getMainExecutor(app))
 
         publishAccounts()
+        Lyrics.init { session }
         viewModelScope.launch { UserLists.favorites.collect { f -> _library.update { it.copy(favorites = f) } } }
         viewModelScope.launch {
             var ticks = 0
@@ -510,6 +520,31 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /** Busca la letra del tema en las fuentes activas (ver Ajustes → Letras). */
+    fun loadLyrics(song: Song) {
+        if (_lyrics.value.songId == song.id) return
+        lyricsJob?.cancel()
+        _lyrics.value = LyricsState(song.id, loading = true)
+        val online = song.id < 0
+        val track = LyricsTrack(
+            key = if (online) song.uri.lastPathSegment.orEmpty() else "${song.title}|${song.artist}",
+            title = song.title,
+            artist = song.artist,
+            album = song.album.takeIf { it != "Online" }.orEmpty(),
+            durationMs = song.durationMs.takeIf { it > 0 } ?: controller?.duration?.takeIf { it > 0 } ?: 0L,
+            videoId = if (online) song.uri.lastPathSegment else null,
+        )
+        lyricsJob = viewModelScope.launch {
+            val result = runCatching { Lyrics.repository.find(track) }.getOrNull()
+            _lyrics.value = LyricsState(song.id, false, result)
+        }
+    }
+
+    fun retryLyrics(song: Song) {
+        _lyrics.value = LyricsState()
+        loadLyrics(song)
     }
 
     fun clearPlayHistory() {

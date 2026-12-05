@@ -179,6 +179,8 @@ fun NowPlaying(
     // Mientras se arrastra, la barra no sigue la posición real.
     var drag by remember(song.id) { mutableStateOf<Float?>(null) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    // Qué muestra el panel que reemplaza a la carátula: la cola o la letra.
+    var panel by rememberSaveable { mutableStateOf("queue") }
     var options by remember { mutableStateOf(false) }
     val sleep by vm.sleep.collectAsStateWithLifecycle()
     if (options) PlayerOptionsSheet(vm, sleep) { options = false }
@@ -276,7 +278,8 @@ fun NowPlaying(
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (queueShown) {
                     SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
-                    QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
+                    if (panel == "lyrics") LyricsPanel(song, state, vm, Modifier.fillMaxWidth().weight(1f))
+                    else QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
                 } else {
                     if (from.isNotEmpty()) {
                         Text(
@@ -329,7 +332,13 @@ fun NowPlaying(
                     queueOpen = showQueue,
                     onArtist = { actions.openArtist(song) },
                     canAutoplay = song.isLocal,
-                    onQueue = { showQueue = !showQueue },
+                    onQueue = {
+                        if (showQueue && panel == "queue") showQueue = false else { panel = "queue"; showQueue = true }
+                    },
+                    onLyrics = {
+                        if (showQueue && panel == "lyrics") showQueue = false else { panel = "lyrics"; showQueue = true }
+                    },
+                    lyricsOpen = showQueue && panel == "lyrics",
                     onOptions = { options = true },
                     sleepOn = sleep.active,
                 )
@@ -806,6 +815,8 @@ private fun BottomActions(
     onArtist: () -> Unit,
     canAutoplay: Boolean,
     onQueue: () -> Unit,
+    onLyrics: () -> Unit,
+    lyricsOpen: Boolean,
     onOptions: () -> Unit,
     sleepOn: Boolean,
 ) {
@@ -829,6 +840,8 @@ private fun BottomActions(
                         state.repeatMode != Player.REPEAT_MODE_OFF,
                         vm::cycleRepeat,
                     )
+                    PillDivider()
+                    PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
                     // La reproducción infinita se arma con la música del teléfono.
                     if (canAutoplay) {
                         PillDivider()
@@ -838,6 +851,8 @@ private fun BottomActions(
                     PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
                     PillDivider()
                     PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                    PillDivider()
+                    PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
                     PillDivider()
                     PillButton(Icons.Rounded.Timer, "Velocidad y temporizador", state.speed != 1f || sleepOn, onOptions)
                 }
@@ -859,7 +874,7 @@ private fun PillButton(icon: ImageVector, label: String, active: Boolean? = null
     IconButton(
         onClick,
         Modifier
-            .width(64.dp)
+            .width(56.dp)
             .background(if (active == true) Color(0x40FFFFFF) else Color.Transparent)
             .semantics { if (active != null) selected = active },
     ) {
