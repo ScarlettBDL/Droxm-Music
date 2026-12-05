@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +35,10 @@ private val Dimmed = Color(0x61FFFFFF)
 
 /** La letra del tema que suena: con tiempos se resalta la línea actual; sin tiempos se muestra tal cual. */
 @Composable
-fun LyricsPanel(song: Song, state: PlayerState, vm: MusicViewModel, modifier: Modifier = Modifier) {
+fun LyricsPanel(
+    song: Song, state: PlayerState, vm: MusicViewModel, modifier: Modifier = Modifier,
+    scrollHint: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
+) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     LaunchedEffect(song.id) { vm.loadLyrics(song) }
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -50,13 +54,16 @@ fun LyricsPanel(song: Song, state: PlayerState, vm: MusicViewModel, modifier: Mo
                     color = Color.White, fontWeight = FontWeight.SemiBold,
                 )
             }
-            else -> LyricsList(result, state.positionMs) { vm.seekTo(it) }
+            else -> LyricsList(result, state.positionMs, scrollHint) { vm.seekTo(it) }
         }
     }
 }
 
 @Composable
-private fun LyricsList(result: LyricsResult, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricsList(
+    result: LyricsResult, positionMs: Long,
+    scrollHint: androidx.compose.ui.input.nestedscroll.NestedScrollConnection?, onSeek: (Long) -> Unit,
+) {
     val lines = result.lines
     val synced = result.sync != Sync.NONE
     val active = if (synced) lines.indexOfLast { it.timeMs <= positionMs + 150 } else -1
@@ -67,7 +74,8 @@ private fun LyricsList(result: LyricsResult, positionMs: Long, onSeek: (Long) ->
             listState.animateScrollToItem(active, -third)
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }, listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
         itemsIndexed(lines) { index, line ->
             if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, index == active, synced, positionMs, onSeek)
         }
