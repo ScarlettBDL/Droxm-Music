@@ -57,7 +57,13 @@ data class PlayerState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val currentIndex: Int = 0,
     val autoplay: Boolean = false,
+    val speed: Float = 1f,
 )
+
+/** Temporizador para dormir: a una hora fija o al terminar el tema que suena. */
+data class SleepState(val endsAt: Long? = null, val afterTrack: Boolean = false) {
+    val active: Boolean get() = endsAt != null || afterTrack
+}
 
 data class AccountItem(val key: String, val name: String, val active: Boolean)
 
@@ -91,6 +97,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     )
     val library = _library.asStateFlow()
     val playlists = UserLists.playlists
+    private val _sleep = MutableStateFlow(SleepState())
+    val sleep = _sleep.asStateFlow()
+    private var sleepJob: Job? = null
     /** Temas online marcados como favoritos (los locales salen de la biblioteca). */
     val savedSongs = UserLists.saved
     private val _player = MutableStateFlow(PlayerState())
@@ -147,6 +156,10 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 syncQueue()
             }
             extendQueue()
+            if (_sleep.value.afterTrack && events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                player.pause()
+                _sleep.value = SleepState()
+            }
             if (events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
                     Player.EVENT_IS_PLAYING_CHANGED,
@@ -222,6 +235,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             repeatMode = c.repeatMode,
             currentIndex = c.currentMediaItemIndex,
             autoplay = autoplay,
+            speed = c.playbackParameters.speed,
         )
         if (c.isPlaying) _player.value.currentId?.takeIf { it > 0 }?.let(::remember)
     }
@@ -458,6 +472,65 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePlaylist(id: String) = UserLists.deletePlaylist(id)
+
+    fun removeFromPlaylist(id: String, songId: Long) = UserLists.removeFromPlaylist(id, songId)
+
+    /** La cola entera pasa a ser una playlist propia. */
+    fun saveQueueAsPlaylist(name: String) {
+        val c = controller ?: return
+        val songs = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).toSong() }
+        songs.forEach(::register)
+        UserLists.createPlaylist(name, songs)
+    }
+
+    /** Deja solo el tema que suena. */
+    fun clearQueue() {
+        val c = controller ?: return
+        val index = c.currentMediaItemIndex
+        if (index < c.mediaItemCount - 1) c.removeMediaItems(index + 1, c.mediaItemCount)
+        if (index > 0) c.removeMediaItems(0, index)
+    }
+
+    fun setSpeed(speed: Float) {
+        controller?.setPlaybackSpeed(speed)
+        sync()
+    }
+
+    fun setSleep(minutes: Int?, afterTrack: Boolean = false) {
+        sleepJob?.cancel()
+        when {
+            afterTrack -> _sleep.value = SleepState(afterTrack = true)
+            minutes == null -> _sleep.value = SleepState()
+            else -> {
+                _sleep.value = SleepState(endsAt = System.currentTimeMillis() + minutes * 60_000L)
+                sleepJob = viewModelScope.launch {
+                    delay(minutes * 60_000L)
+                    controller?.pause()
+                    _sleep.value = SleepState()
+                }
+            }
+        }
+    }
+
+    fun clearPlayHistory() {
+        historyStore.save(emptyList())
+        _library.update { it.copy(history = emptyList()) }
+    }
+
+    /** Vuelve a pedir lo que depende de la preferencia de ocultar videos. */
+    fun refreshCatalog() {
+        catalog.reset()
+        catalog.loadHome()
+        catalog.loadExplore()
+    }
+
+    fun clearCaches() {
+        images.diskCache?.clear()
+        images.memoryCache?.clear()
+        Catalog.clearCache()
+    }
+
+    fun cacheBytes(): Long = (images.diskCache?.size ?: 0L) + Catalog.cacheBytes()
 
     /** Pasa un resultado online a [Song], para usarlo en el menú y en la cola. */
     fun asSong(result: OnlineSong): Song = result.toSong()

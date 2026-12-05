@@ -48,6 +48,7 @@ fun DetailScreen(
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
     titleOverride: String? = null,
     onDelete: (() -> Unit)? = null,
+    onRemoveSong: ((Song) -> Unit)? = null,
 ) {
     val title = titleOverride ?: Detail.title(detail, songs)
     val listState = rememberLazyListState()
@@ -104,6 +105,7 @@ fun DetailScreen(
                     song, song.id in favorites, actions,
                     onClick = { onPlay(songs, index, title) },
                     isCurrent = song.id == currentId,
+                    onRemove = onRemoveSong?.let { remove -> { remove(song) } },
                 )
             }
         }

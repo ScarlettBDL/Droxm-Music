@@ -62,6 +62,10 @@ import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
 private const val PAGE = "page:"
+private const val SETTINGS = "settings"
+
+/** Abre los ajustes; el encabezado de cada pestaña lo usa para mostrar el engranaje. */
+val LocalOpenSettings = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 private enum class Tab(val label: String, val icon: ImageVector, val outline: ImageVector) {
     HOME("Inicio", Icons.Rounded.Home, Icons.Outlined.Home),
@@ -206,11 +210,12 @@ fun MusicApp(vm: MusicViewModel) {
         if (stack.isNotEmpty()) goBack() else goTo(Tab.HOME)
     }
 
+    CompositionLocalProvider(LocalOpenSettings provides { open(SETTINGS) }) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Resplandor de color arriba: da profundidad al negro liso.
         Box(
             Modifier.fillMaxWidth().height(320.dp).background(
-                Brush.verticalGradient(listOf(Color(0x40FA4B64), Color.Transparent))
+                Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), Color.Transparent))
             )
         )
         // La lista pasa por debajo de las barras flotantes; su alto se usa como margen.
@@ -236,7 +241,9 @@ fun MusicApp(vm: MusicViewModel) {
             if (route != null) {
                 // Cada página guarda su propio scroll al volver.
                 pageStates.SaveableStateProvider(route) {
-                    if (route.startsWith(PAGE)) {
+                    if (route == SETTINGS) {
+                        SettingsScreen(vm, account, padding, onBack = goBack, onAccount = onAccount)
+                    } else if (route.startsWith(PAGE)) {
                         val key = route.removePrefix(PAGE)
                         CatalogScreen(
                             pages[key], padding, catalogActions,
@@ -253,6 +260,7 @@ fun MusicApp(vm: MusicViewModel) {
                             onBack = goBack, onPlay = play,
                             titleOverride = playlist?.name,
                             onDelete = playlist?.let { p -> { goBack(); vm.deletePlaylist(p.id) } },
+                            onRemoveSong = playlist?.let { p -> { song -> vm.removeFromPlaylist(p.id, song.id) } },
                         )
                     }
                 }
@@ -418,6 +426,7 @@ fun MusicApp(vm: MusicViewModel) {
                 },
             )
         }
+    }
     }
 }
 

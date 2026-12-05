@@ -69,6 +69,16 @@ object UserLists {
         return playlist
     }
 
+    fun createPlaylist(name: String, songs: List<Song>): Playlist {
+        val playlist = Playlist(
+            UUID.randomUUID().toString(), name.trim().ifBlank { "Mi playlist" },
+            songs.distinctBy { it.id },
+        )
+        _playlists.value = _playlists.value + playlist
+        persistPlaylists()
+        return playlist
+    }
+
     fun addToPlaylist(id: String, song: Song) {
         _playlists.value = _playlists.value.map {
             if (it.id != id || it.songs.any { s -> s.id == song.id }) it else it.copy(songs = it.songs + song)

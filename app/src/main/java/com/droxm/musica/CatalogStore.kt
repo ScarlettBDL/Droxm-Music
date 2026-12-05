@@ -268,6 +268,11 @@ class CatalogStore(
         historyStore.save(recent)
     }
 
+    fun clearRecent() {
+        _search.update { it.copy(recent = emptyList()) }
+        historyStore.save(emptyList())
+    }
+
     fun forget(query: String) {
         val recent = _search.value.recent - query
         _search.update { it.copy(recent = recent) }

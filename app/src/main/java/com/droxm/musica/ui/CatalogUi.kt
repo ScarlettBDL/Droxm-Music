@@ -92,6 +92,11 @@ fun ScreenHeader(
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         actions()
+        LocalOpenSettings.current?.let { openSettings ->
+            IconButton(openSettings) {
+                Icon(Icons.Rounded.Settings, "Ajustes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (accountName == null) {
             Button(onAccount, contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Text("Iniciar sesión", maxLines = 1)
