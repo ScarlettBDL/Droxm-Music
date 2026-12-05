@@ -213,7 +213,6 @@ fun NowPlaying(
             }
         }
     }
-    var providerMenu by remember { mutableStateOf(false) }
     val sleep by vm.sleep.collectAsStateWithLifecycle()
     if (options) PlayerOptionsSheet(vm, sleep) { options = false }
     // Va después del BackHandler del reproductor, así "atrás" primero cierra la cola.
@@ -324,8 +323,8 @@ fun NowPlaying(
                 if (queueShown) {
                     AnimatedVisibility(
                         !hide,
-                        enter = expandVertically(tween(300)) + fadeIn(tween(300)),
-                        exit = shrinkVertically(tween(300)) + fadeOut(tween(200)),
+                        enter = expandVertically(tween(600, easing = FastOutSlowInEasing)) + fadeIn(tween(500)),
+                        exit = shrinkVertically(tween(600, easing = FastOutSlowInEasing)) + fadeOut(tween(350)),
                     ) {
                         SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
                     }
@@ -348,13 +347,10 @@ fun NowPlaying(
 
                 AnimatedVisibility(
                     !hide,
-                    enter = expandVertically(tween(300)) + fadeIn(tween(300)),
-                    exit = shrinkVertically(tween(300)) + fadeOut(tween(200)),
+                    enter = expandVertically(tween(600, easing = FastOutSlowInEasing)) + fadeIn(tween(500)),
+                    exit = shrinkVertically(tween(600, easing = FastOutSlowInEasing)) + fadeOut(tween(350)),
                 ) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (lyricsOn) {
-                    LyricsSourceTab(song, vm, providerMenu) { providerMenu = it }
-                }
                 // Separación entre el título (o la cola) y la barra de posición.
                 Spacer(Modifier.height(if (showQueue) 10.dp else 64.dp * scale))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
@@ -885,12 +881,9 @@ private fun BottomActions(
     val context = LocalContext.current
     val device = outputName(context)
     Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Letra a la izquierda, espejo del botón de la cola a la derecha.
-        IconButton(
-            onLyrics,
-            Modifier.clip(CircleShape).background(if (lyricsOpen) Color(0x33FFFFFF) else Color.Transparent),
-        ) {
-            Icon(Icons.Rounded.Lyrics, "Letra", tint = Color(0xE6FFFFFF))
+        // Letra a la izquierda, espejo del botón de la cola a la derecha; mismo estilo que los del medio.
+        Row(Modifier.clip(CircleShape).background(Color(0x22FFFFFF))) {
+            PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Row(
@@ -922,11 +915,8 @@ private fun BottomActions(
                 }
             }
         }
-        IconButton(
-            onQueue,
-            Modifier.clip(CircleShape).background(if (queueOpen) Color(0x33FFFFFF) else Color.Transparent),
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", tint = Color(0xE6FFFFFF))
+        Row(Modifier.clip(CircleShape).background(Color(0x22FFFFFF))) {
+            PillButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", queueOpen, onQueue)
         }
     }
     Text(device, Modifier.padding(top = 14.dp), fontSize = 12.sp, color = Dim, textAlign = TextAlign.Center)
@@ -972,41 +962,5 @@ private fun openBluetoothSettings(context: Context) {
     try {
         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
     } catch (_: ActivityNotFoundException) {
-    }
-}
-
-/** "Letra" con una raya debajo, a la izquierda; al tocarlo se elige de qué fuente sale la letra. */
-@Composable
-private fun LyricsSourceTab(song: Song, vm: MusicViewModel, open: Boolean, setOpen: (Boolean) -> Unit) {
-    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
-    val current = lyrics.result?.source
-    // 14 dp de aquí + 14 dp de relleno del botón: el texto cae en el margen de 28 dp del título.
-    Box(Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 10.dp), contentAlignment = Alignment.CenterStart) {
-        Column(
-            Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClickLabel = "Cambiar de proveedor de letra") { setOpen(true) }
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                if (current != null) "Letra · $current" else "Letra",
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            )
-            Box(Modifier.padding(top = 3.dp).size(34.dp, 3.dp).clip(CircleShape).background(Color.White))
-        }
-        if (open) {
-            LyricsSourceSheet(
-                song = song,
-                forced = lyrics.forced,
-                current = current,
-                providers = com.droxm.musica.data.lyrics.Lyrics.ordered(),
-                onPick = { id ->
-                    setOpen(false)
-                    if (id != lyrics.forced) vm.chooseLyricsSource(song, id)
-                },
-                onDismiss = { setOpen(false) },
-            )
-        }
     }
 }
