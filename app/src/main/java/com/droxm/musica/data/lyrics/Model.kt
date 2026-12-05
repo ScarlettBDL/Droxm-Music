@@ -18,7 +18,7 @@ class LyricLine(
 class LyricsResult(val source: String, val lines: List<LyricLine>, val sync: Sync)
 
 /** Lo que se sabe de la grabación a la que se le busca letra. */
-class LyricsTrack(
+data class LyricsTrack(
     val key: String,
     val title: String,
     val artist: String,
@@ -36,6 +36,27 @@ interface LyricsProvider {
     val description: String
     /** Si puede entregar tiempos por palabra o sílaba (y no solo por línea). */
     val wordSync: Boolean
+    /** False para fuentes retiradas o inutilizables: quedan en el código pero nunca se consultan ni se muestran. */
+    val available: Boolean get() = true
+    /** True si solo debe consultarse cuando las demás no encontraron nada útil (por ejemplo, texto plano de último recurso). */
+    val deferred: Boolean get() = false
     /** Devuelve null si no tiene la letra; los errores los maneja el repositorio. */
     suspend fun search(track: LyricsTrack): LyricsResult?
+}
+
+/** Una fuente capaz de identificar la grabación exacta y devolver su ISRC. */
+interface RecordingIdentifier {
+    suspend fun identify(track: LyricsTrack): String?
+}
+
+/** Fuente retirada o sin acceso verificado: se registra pero queda oculta y sin consultas. */
+class UnavailableProvider(
+    override val id: String,
+    override val name: String,
+    private val reason: String,
+) : LyricsProvider {
+    override val description get() = reason
+    override val wordSync = false
+    override val available = false
+    override suspend fun search(track: LyricsTrack): LyricsResult? = null
 }

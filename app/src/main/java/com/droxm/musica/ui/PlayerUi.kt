@@ -975,12 +975,13 @@ private fun openBluetoothSettings(context: Context) {
     }
 }
 
-/** "Letra" con una raya debajo que marca el botón; al tocarlo se elige de qué fuente sale la letra. */
+/** "Letra" con una raya debajo, a la izquierda; al tocarlo se elige de qué fuente sale la letra. */
 @Composable
 private fun LyricsSourceTab(song: Song, vm: MusicViewModel, open: Boolean, setOpen: (Boolean) -> Unit) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     val current = lyrics.result?.source
-    Box(Modifier.padding(bottom = 10.dp)) {
+    // 14 dp de aquí + 14 dp de relleno del botón: el texto cae en el margen de 28 dp del título.
+    Box(Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 10.dp), contentAlignment = Alignment.CenterStart) {
         Column(
             Modifier
                 .clip(RoundedCornerShape(10.dp))
@@ -994,17 +995,18 @@ private fun LyricsSourceTab(song: Song, vm: MusicViewModel, open: Boolean, setOp
             )
             Box(Modifier.padding(top = 3.dp).size(34.dp, 3.dp).clip(CircleShape).background(Color.White))
         }
-        DropdownMenu(open, { setOpen(false) }) {
-            DropdownMenuItem(
-                text = { Text(if (lyrics.forced == null) "Automático  ✓" else "Automático") },
-                onClick = { setOpen(false); if (lyrics.forced != null) vm.chooseLyricsSource(song, null) },
+        if (open) {
+            LyricsSourceSheet(
+                song = song,
+                forced = lyrics.forced,
+                current = current,
+                providers = com.droxm.musica.data.lyrics.Lyrics.ordered(),
+                onPick = { id ->
+                    setOpen(false)
+                    if (id != lyrics.forced) vm.chooseLyricsSource(song, id)
+                },
+                onDismiss = { setOpen(false) },
             )
-            com.droxm.musica.data.lyrics.Lyrics.ordered().forEach { provider ->
-                DropdownMenuItem(
-                    text = { Text(if (lyrics.forced == provider.id) "${provider.name}  ✓" else provider.name) },
-                    onClick = { setOpen(false); vm.chooseLyricsSource(song, provider.id) },
-                )
-            }
         }
     }
 }

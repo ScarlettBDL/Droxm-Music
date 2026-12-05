@@ -4,26 +4,10 @@ import com.droxm.musica.auth.Session
 import com.droxm.musica.data.YouTubeMusic
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import kotlin.math.abs
 
-private const val USER_AGENT = "Droxm-Music (https://github.com/ScarlettBDL/Droxm-Music)"
-
-private fun get(url: String): String? {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    return try {
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 7_000
-        connection.setRequestProperty("User-Agent", USER_AGENT)
-        if (connection.responseCode != 200) null else connection.inputStream.bufferedReader().readText()
-    } finally {
-        connection.disconnect()
-    }
-}
-
-private fun enc(text: String) = URLEncoder.encode(text, "UTF-8")
+internal fun enc(text: String) = URLEncoder.encode(text, "UTF-8")
 
 /** "Canción (Official Video)" → "Canción": sirve para un segundo intento de búsqueda. */
 internal fun cleanTitle(title: String): String =
@@ -41,7 +25,7 @@ class LrcLibProvider : LyricsProvider {
     override suspend fun search(track: LyricsTrack): LyricsResult? {
         val attempts = listOf(track.title, cleanTitle(track.title)).distinct()
         for (title in attempts) {
-            val body = get("https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(track.artist)}") ?: continue
+            val body = LyricsHttp.get("https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(track.artist)}") ?: continue
             val array = runCatching { JSONArray(body) }.getOrNull() ?: continue
             val entries = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
                 .filter { !it.optBoolean("instrumental") }
