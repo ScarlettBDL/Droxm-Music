@@ -54,7 +54,7 @@ object Detail {
     }
 }
 
-enum class LibrarySource(val label: String) { ONLINE("YouTube Music"), LOCAL("Local") }
+enum class LibrarySource(val label: String) { ONLINE("YouTube Music"), LOCAL("Local"), OFFLINE("Offline") }
 
 /**
  * La biblioteca separa la cuenta de YouTube Music de la música del teléfono.
@@ -72,6 +72,7 @@ fun LibraryScreen(
     onAccount: () -> Unit,
     onLoadOnline: () -> Unit,
     onRetryOnline: () -> Unit,
+    offline: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
     local: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     LaunchedEffect(accountName, source) { if (source == LibrarySource.ONLINE) onLoadOnline() }
@@ -85,6 +86,8 @@ fun LibraryScreen(
         }
         if (source == LibrarySource.LOCAL) {
             local()
+        } else if (source == LibrarySource.OFFLINE) {
+            offline()
         } else if (accountName == null) {
             item {
                 SignInBanner(onAccount)

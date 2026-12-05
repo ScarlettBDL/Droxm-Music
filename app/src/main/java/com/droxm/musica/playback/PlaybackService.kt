@@ -8,12 +8,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.DataSpec
@@ -36,10 +34,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import com.droxm.musica.MainActivity
+import com.droxm.musica.data.AudioCache
 import com.droxm.musica.data.Http
+import com.droxm.musica.data.OfflineIndex
 import com.droxm.musica.data.PlayLog
 import com.droxm.musica.data.StreamResolver
-import java.io.File
 import java.util.concurrent.Executors
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -55,13 +54,30 @@ class PlaybackService : MediaSessionService() {
     @Volatile
     private var prefetching: CacheWriter? = null
 
+    /** Guarda los datos del tema online para poder listarlo en Offline cuando esté completo. */
+    private fun remember(item: MediaItem?) {
+        val uri = item?.localConfiguration?.uri ?: return
+        if (uri.scheme != STREAM_SCHEME) return
+        val id = uri.lastPathSegment ?: return
+        val meta = item.mediaMetadata
+        OfflineIndex.remember(
+            id,
+            meta.title?.toString().orEmpty(),
+            meta.artist?.toString().orEmpty(),
+            meta.albumTitle?.toString().orEmpty(),
+            meta.artworkUri?.toString().orEmpty(),
+        )
+    }
+
     /** Baja entero el tema que sigue a la caché, así empieza sin esperar. */
     private fun prefetchNext(player: Player) {
         val factory = streamFactory ?: return
         val next = player.nextMediaItemIndex
         if (next == C.INDEX_UNSET) return
-        val uri = player.getMediaItemAt(next).localConfiguration?.uri ?: return
+        val upcoming = player.getMediaItemAt(next)
+        val uri = upcoming.localConfiguration?.uri ?: return
         if (uri.scheme != STREAM_SCHEME) return
+        remember(upcoming)
         prefetching?.cancel()
         prefetcher.execute {
             val writer = CacheWriter(factory.createDataSource(), DataSpec(uri), null, null)
@@ -79,6 +95,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         PlayLog.init(this)
+        OfflineIndex.init(this)
         UserLists.init(this)
         com.droxm.musica.data.Prefs.init(this)
         val attributes = AudioAttributes.Builder()
@@ -100,11 +117,7 @@ class PlaybackService : MediaSessionService() {
         )
         // Caché en disco por videoId: reproduce de nuevo y salta sin volver a bajar,
         // y la siguiente canción se precarga y arranca al instante.
-        val store = SimpleCache(
-            File(cacheDir, "audio2"),
-            LeastRecentlyUsedCacheEvictor(CACHE_BYTES),
-            StandaloneDatabaseProvider(this),
-        )
+        val store = AudioCache.get(this)
         audioCache = store
         val cached = CacheDataSource.Factory()
             .setCache(store)
@@ -138,6 +151,10 @@ class PlaybackService : MediaSessionService() {
                     Player.STATE_READY -> "READY"
                     else -> "ENDED"
                 }
+                if (state == Player.STATE_READY) {
+                    player.currentMediaItem?.localConfiguration?.uri?.takeIf { it.scheme == STREAM_SCHEME }
+                        ?.lastPathSegment?.let { OfflineIndex.setDuration(it, player.duration) }
+                }
                 PlayLog.w("player", "$name pos=${player.currentPosition} buf=${player.bufferedPosition} dur=${player.duration}")
             }
 
@@ -166,6 +183,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 PlayLog.w("player", "tema ${item?.localConfiguration?.uri?.lastPathSegment} razón=$reason")
+                remember(item)
                 prefetchNext(player)
                 refreshButtons()
             }
@@ -271,8 +289,7 @@ class PlaybackService : MediaSessionService() {
         prefetching?.cancel()
         scope.cancel()
         prefetcher.shutdownNow()
-        audioCache?.release()
-        audioCache = null
+        audioCache = null // la caché es del proceso: sigue abierta para la sección Offline
         super.onDestroy()
     }
 
@@ -281,7 +298,6 @@ class PlaybackService : MediaSessionService() {
         const val STREAM_SCHEME = "droxm-stream"
         private const val CMD_FAVORITE = "droxm.favorite"
         private const val CMD_SHUFFLE = "droxm.shuffle"
-        private const val CACHE_BYTES = 3L * 1024 * 1024 * 1024
         private const val MAX_RETRIES = 3
 
         private val KEYS = CacheKeyFactory { spec ->

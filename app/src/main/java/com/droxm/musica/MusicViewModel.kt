@@ -117,6 +117,11 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
     val queue = _queue.asStateFlow()
     /** Temas online ya usados en la cola, para poder dibujarlos como cualquier otro. */
+    private val _offline = MutableStateFlow(com.droxm.musica.data.OfflineIndex.State())
+
+    /** Los temas online que ya están enteros en la caché de audio. */
+    val offline = _offline.asStateFlow()
+
     private val _onlineSongs = MutableStateFlow<Map<Long, Song>>(emptyMap())
     val onlineSongs = _onlineSongs.asStateFlow()
 
@@ -188,6 +193,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     init {
         Downloads.init(app)
         com.droxm.musica.data.PlayLog.init(app)
+        com.droxm.musica.data.OfflineIndex.init(app)
         StreamResolver.session = session
         controllerFuture.addListener({
             runCatching { controllerFuture.get() }
@@ -575,6 +581,26 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         Catalog.clearCache()
     }
 
+    fun refreshOffline() {
+        viewModelScope.launch {
+            val state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.droxm.musica.data.OfflineIndex.load(getApplication())
+            }
+            _offline.value = state
+            // Para que el reproductor pueda dibujar el tema actual aunque venga de acá.
+            _onlineSongs.update { known -> known + state.songs.associateBy { it.id } }
+        }
+    }
+
+    fun clearOffline() {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.droxm.musica.data.OfflineIndex.clear(getApplication())
+            }
+            refreshOffline()
+        }
+    }
+
     fun cacheBytes(): Long = (images.diskCache?.size ?: 0L) + Catalog.cacheBytes()
 
     /** Pasa un resultado online a [Song], para usarlo en el menú y en la cola. */
@@ -616,10 +642,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val DURATION = Regex("""\d+:\d+(?::\d+)?""")
 
     /** Id negativo y estable: distingue los temas online de los locales de MediaStore. */
-    private fun onlineId(videoId: String): Long {
-        val hash = videoId.hashCode().toLong()
-        return if (hash < 0) hash else -hash - 1
-    }
+    private fun onlineId(videoId: String): Long = com.droxm.musica.data.OfflineIndex.songId(videoId)
 
     private fun Song.toMediaItem() = MediaItem.Builder()
         .setMediaId(id.toString())

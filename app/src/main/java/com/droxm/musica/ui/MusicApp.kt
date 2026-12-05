@@ -125,6 +125,12 @@ fun MusicApp(vm: MusicViewModel) {
     var stack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var source by rememberSaveable { mutableStateOf(LibrarySource.ONLINE) }
     var localFilter by rememberSaveable { mutableStateOf("") }
+    var offlineFilter by rememberSaveable { mutableStateOf("") }
+    val offlineState by vm.offline.collectAsStateWithLifecycle()
+    // Se relee al abrir la pestaña y cada vez que cambia el tema (el anterior ya quedó completo).
+    LaunchedEffect(source, tab, player.currentId) {
+        if (tab == Tab.LIBRARY && source == LibrarySource.OFFLINE) vm.refreshOffline()
+    }
     val pageStates = rememberSaveableStateHolder()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var playingFrom by rememberSaveable { mutableStateOf("") }
@@ -286,6 +292,14 @@ fun MusicApp(vm: MusicViewModel) {
                         onAccount = onAccount,
                         onLoadOnline = { vm.catalog.loadLibrary() },
                         onRetryOnline = { vm.catalog.loadLibrary(force = true) },
+                        offline = {
+                            offlineSection(
+                                offlineState, library.favorites, offlineFilter, player.currentId, actions,
+                                onFilter = { offlineFilter = it },
+                                onClear = vm::clearOffline,
+                                onPlay = play,
+                            )
+                        },
                     ) {
                         localSection(
                             library, granted, localFilter, player.currentId, actions,
