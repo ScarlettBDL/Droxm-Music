@@ -211,6 +211,65 @@ fun SettingsScreen(
             },
         )
 
+        val lyricsOrder by Prefs.lyricsOrder.collectAsStateWithLifecycle()
+        val lyricsDisabled by Prefs.lyricsDisabled.collectAsStateWithLifecycle()
+        val lyricsAdvanced by Prefs.lyricsAdvanced.collectAsStateWithLifecycle()
+        val providers = remember(lyricsOrder) { com.droxm.musica.data.lyrics.Lyrics.ordered() }
+        Group(
+            "Letras",
+            {
+                SwitchTile(
+                    Icons.Rounded.Lyrics, Color(0xFFFF2D55), "Preferir sincronización fina",
+                    "Si hay letra por palabra, la elige aunque otra fuente tenga por línea", lyricsAdvanced,
+                    Prefs::setLyricsAdvanced,
+                )
+            },
+            *providers.mapIndexed { i, provider ->
+                @Composable {
+                    Tile(
+                        Icons.Rounded.Source, Color(0xFF5856D6), provider.name,
+                        provider.description,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).clickable(enabled = i > 0) {
+                                    val ids = providers.map { it.id }.toMutableList()
+                                    ids.add(i - 1, ids.removeAt(i))
+                                    Prefs.setLyricsOrder(ids)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowUp, "Subir prioridad", Modifier.size(22.dp),
+                                    tint = if (i > 0) Color.White else Color(0x33FFFFFF),
+                                )
+                            }
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).clickable(enabled = i < providers.lastIndex) {
+                                    val ids = providers.map { it.id }.toMutableList()
+                                    ids.add(i + 1, ids.removeAt(i))
+                                    Prefs.setLyricsOrder(ids)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown, "Bajar prioridad", Modifier.size(22.dp),
+                                    tint = if (i < providers.lastIndex) Color.White else Color(0x33FFFFFF),
+                                )
+                            }
+                            Switch(provider.id !in lyricsDisabled, { Prefs.setLyricsEnabled(provider.id, it) })
+                        }
+                    }
+                }
+            }.toTypedArray(),
+            {
+                Tile(
+                    Icons.Rounded.Info, Color(0xFF8E8E93), "Privacidad",
+                    "Al ver una letra, el título y el artista se envían a las fuentes activas.",
+                )
+            },
+        )
+
         Group(
             "Contenido",
             {

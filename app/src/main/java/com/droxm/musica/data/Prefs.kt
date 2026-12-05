@@ -44,6 +44,14 @@ object Prefs {
     private val _skipSilence = MutableStateFlow(false)
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
 
+    /** Orden de las fuentes de letras elegido por el usuario (vacío = el de fábrica). */
+    private val _lyricsOrder = MutableStateFlow<List<String>>(emptyList())
+    val lyricsOrder: StateFlow<List<String>> = _lyricsOrder.asStateFlow()
+    private val _lyricsDisabled = MutableStateFlow<Set<String>>(emptySet())
+    val lyricsDisabled: StateFlow<Set<String>> = _lyricsDisabled.asStateFlow()
+    private val _lyricsAdvanced = MutableStateFlow(true)
+    val lyricsAdvanced: StateFlow<Boolean> = _lyricsAdvanced.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -55,7 +63,17 @@ object Prefs {
         _hiResArt.value = p.getBoolean("hiResArt", true)
         _haptics.value = p.getBoolean("haptics", true)
         _skipSilence.value = p.getBoolean("skipSilence", false)
+        _lyricsOrder.value = p.getString("lyricsOrder", "").orEmpty().split(',').filter { it.isNotBlank() }
+        _lyricsDisabled.value = p.getString("lyricsDisabled", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        _lyricsAdvanced.value = p.getBoolean("lyricsAdvanced", true)
     }
+
+    fun setLyricsOrder(ids: List<String>) { _lyricsOrder.value = ids; prefs?.edit()?.putString("lyricsOrder", ids.joinToString(","))?.apply() }
+    fun setLyricsEnabled(id: String, on: Boolean) {
+        _lyricsDisabled.value = if (on) _lyricsDisabled.value - id else _lyricsDisabled.value + id
+        prefs?.edit()?.putString("lyricsDisabled", _lyricsDisabled.value.joinToString(","))?.apply()
+    }
+    fun setLyricsAdvanced(on: Boolean) { _lyricsAdvanced.value = on; prefs?.edit()?.putBoolean("lyricsAdvanced", on)?.apply() }
 
     fun setAccent(index: Int) { _accent.value = index; prefs?.edit()?.putInt("accent", index)?.apply() }
     fun setBackdrop(value: Backdrop) { _backdrop.value = value; prefs?.edit()?.putInt("backdrop", value.ordinal)?.apply() }
