@@ -46,7 +46,7 @@ tap "Local"; sleep 4
 adb shell input swipe 540 1500 540 700 300; sleep 2
 tapfila 1000; sleep 6
 tapfila 1330; sleep 6; shot 02-sonando
-tap "Cold Coffee"; sleep 4; shot 03-reproductor
+adb shell input tap 300 1820; sleep 4; shot 03-reproductor
 tap "Letra"; sleep 12; shot 04-letra
 tap "Cola de reproducción"; sleep 3; shot 05-cola
 tap "Letra"; sleep 3; shot 06-letra-otra-vez
