@@ -174,6 +174,65 @@ private fun GlassRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun SourceRow(title: String, subtitle: String, selected: Boolean, badge: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                if (badge != null) {
+                    Text(
+                        badge,
+                        Modifier.padding(start = 8.dp).clip(CircleShape).background(Color(0x2EFFFFFF))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, Modifier.padding(top = 2.dp), fontSize = 12.sp, color = Color(0x99FFFFFF), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (selected) Icon(Icons.Rounded.Check, "Elegida", Modifier.padding(start = 12.dp).size(22.dp), tint = Pink)
+    }
+}
+
+/** De qué fuente sale la letra: automático (por prioridad) o una puntual. Mismo vidrio que el menú de un tema. */
+@Composable
+fun LyricsSourceSheet(
+    song: Song,
+    forced: String?,
+    current: String?,
+    providers: List<com.droxm.musica.data.lyrics.LyricsProvider>,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassDialog(onDismiss, tint = song.artwork) {
+        Text(
+            "Fuente de la letra",
+            Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 6.dp),
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xB3FFFFFF),
+        )
+        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            SourceRow(
+                "Automático",
+                if (current != null) "Según tu orden de prioridad · ahora: $current" else "Según tu orden de prioridad",
+                forced == null,
+            ) { onPick(null) }
+            providers.forEach { provider ->
+                SourceRow(
+                    provider.name, provider.description, forced == provider.id,
+                    badge = if (provider.wordSync) "Por palabra" else null,
+                ) { onPick(provider.id) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
 /** El menú que se abre al mantener apretado un tema (o con los tres puntos). */
 @Composable
 fun SongSheet(
