@@ -14,14 +14,23 @@ android {
         versionCode = 20
         versionName = "0.20"
     }
-    // Clave TEMPORAL y pública (está en el repo). Reemplazarla antes de distribuir la app.
+    // La firma real viene de variables de entorno (secretos de GitHub); sin ellas se usa
+    // la clave TEMPORAL y pública del repo, solo para que compile.
+    val realKeystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file("keystore/droxm-temp.p12")
-            storeType = "PKCS12"
-            storePassword = "droxm-temporal"
-            keyAlias = "droxm"
-            keyPassword = "droxm-temporal"
+            if (realKeystore != null) {
+                storeFile = realKeystore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+            } else {
+                storeFile = rootProject.file("keystore/droxm-temp.p12")
+                storeType = "PKCS12"
+                storePassword = "droxm-temporal"
+                keyAlias = "droxm"
+                keyPassword = "droxm-temporal"
+            }
         }
     }
     buildTypes {
