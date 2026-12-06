@@ -12,18 +12,24 @@ jobs:
       - name: Firma
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-            echo "Firmando con la clave propia."
+            # Sin alias en los secretos se usa el primero que tenga el archivo.
+            if [ -z "$KEY_ALIAS" ]; then
+              KEY_ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -E "(PrivateKeyEntry|trustedCertEntry)" | head -1 | cut -d, -f1)
+              echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            fi
+            echo "Firmando con la clave propia (alias: $KEY_ALIAS)."
           else
             echo "::warning::Falta el secreto KEYSTORE_BASE64: se firma con la clave temporal."
           fi
       - run: gradle :app:assembleRelease --stacktrace
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
