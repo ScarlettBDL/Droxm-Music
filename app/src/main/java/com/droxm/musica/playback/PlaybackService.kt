@@ -95,6 +95,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         PlayLog.init(this)
+        com.droxm.musica.data.PoToken.init(this)
         OfflineIndex.init(this)
         UserLists.init(this)
         com.droxm.musica.data.Prefs.init(this)
