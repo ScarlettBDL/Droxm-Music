@@ -134,10 +134,16 @@ object StreamResolver {
         cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
         if ((blocked[videoId] ?: 0L) > System.currentTimeMillis()) throw IOException(BLOCKED_MESSAGE)
         var last: Exception? = null
+        // PO tokens: uno atado al visitante (va en la URL de googlevideo) y otro atado al video (va en `player`).
+        val visitor = visitorId()
+        val gvsToken = visitor?.let { PoToken.mint(it) }
+        val playerToken = if (gvsToken != null) PoToken.mint(videoId) else null
+        PlayLog.w("resolve", "$videoId potoken=${if (gvsToken != null && playerToken != null) "ok" else "no"}")
+        val tokens = if (gvsToken != null && playerToken != null) Tokens(visitor, gvsToken, playerToken) else null
         for (client in clients()) {
             val t0 = System.currentTimeMillis()
             try {
-                val options = ask(client, videoId)
+                val options = ask(client, videoId, tokens)
                 if (options.isEmpty()) {
                     PlayLog.w("resolve", "$videoId ${client.name}: sin audio directo (${System.currentTimeMillis() - t0} ms)")
                     demote(client)
@@ -205,7 +211,7 @@ object StreamResolver {
     /** Temas para los que ningún cliente dio una URL que pasara la prueba: no se reintenta enseguida. */
     private val blocked = ConcurrentHashMap<String, Long>()
     private const val BLOCK_MS = 45_000L
-    private const val BLOCKED_MESSAGE = "YouTube bloqueó este tema (pide un token que la app no genera)"
+    private const val BLOCKED_MESSAGE = "YouTube bloqueó este tema (rechazó incluso con PO token)"
 
     /** El cliente que debe acompañar la descarga de bytes de [url]. */
     fun mediaHeadersFor(url: String): Map<String, String> = clientFor(url).let { client ->
@@ -261,9 +267,18 @@ object StreamResolver {
         return good + bad
     }
 
-    private fun ask(client: Client, videoId: String): List<ResolvedStream> {
+    private class Tokens(val visitor: String?, val gvs: String, val player: String)
+
+    private fun ask(client: Client, videoId: String, tokens: Tokens?): List<ResolvedStream> {
+        // Solo los clientes nativos: los web exigen además descifrar firmas, que acá no se hace.
+        val tokens = tokens?.takeIf { client.origin == null }
         val body = JSONObject()
-            .put("context", context(client))
+            .put("context", context(client, tokens?.visitor))
+            .apply {
+                tokens?.let {
+                    put("serviceIntegrityDimensions", JSONObject().put("poToken", it.player))
+                }
+            }
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
@@ -300,19 +315,20 @@ object StreamResolver {
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IOException("HTTP $code")
-            return parse(JSONObject(text), client)
+            return parse(JSONObject(text), client, tokens?.gvs)
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun context(client: Client): JSONObject {
+    private fun context(client: Client, visitorData: String? = null): JSONObject {
         val json = JSONObject()
             .put("clientName", client.name)
             .put("clientVersion", versionFor(client))
             .put("hl", Locale.getDefault().language.ifEmpty { "es" })
             .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
             .put("userAgent", client.userAgent)
+        visitorData?.let { json.put("visitorData", it) }
         client.androidSdk?.let {
             json.put("androidSdkVersion", it).put("osName", "Android")
                 .put("osVersion", if (it == 30) "11" else "15")
@@ -327,7 +343,7 @@ object StreamResolver {
         return context
     }
 
-    private fun parse(root: JSONObject, client: Client): List<ResolvedStream> {
+    private fun parse(root: JSONObject, client: Client, pot: String?): List<ResolvedStream> {
         val status = root.optJSONObject("playabilityStatus")
         val state = status?.optString("status").orEmpty()
         if (state.isNotEmpty() && state != "OK") {
@@ -339,8 +355,12 @@ object StreamResolver {
         collectFormats(data.optJSONArray("adaptiveFormats"), formats)
         collectFormats(data.optJSONArray("formats"), formats)
 
+        fun withPot(url: String) =
+            if (pot == null || url.contains("pot=")) url
+            else url + "&pot=" + java.net.URLEncoder.encode(pot, "UTF-8")
+
         fun stream(format: JSONObject, url: String, mime: String) = ResolvedStream(
-            url = url,
+            url = withPot(url),
             mimeType = mime,
             kbps = (format.optLong("bitrate") / 1000).toInt(),
             contentLength = format.optString("contentLength").toLongOrNull(),

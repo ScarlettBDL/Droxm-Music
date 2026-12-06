@@ -8,3 +8,8 @@
 -keep class org.conscrypt.** { *; }
 -keep class org.bouncycastle.** { *; }
 -keep class org.openjsse.** { *; }
+
+# El puente JS de PoToken se llama por nombre desde el WebView.
+-keepclassmembers class com.droxm.musica.data.PoToken$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
