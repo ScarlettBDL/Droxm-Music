@@ -63,6 +63,20 @@ data class PlayerState(
     val speed: Float = 1f,
 )
 
+/**
+ * Traducción y letras latinas de la letra abierta. Los botones quedan encendidos entre temas;
+ * los textos se piden para cada letra nueva. [translation] y [roman] van alineados con las líneas de [source].
+ */
+data class LyricsExtras(
+    val translate: Boolean = false,
+    val roman: Boolean = false,
+    val source: LyricsResult? = null,
+    val translation: List<String>? = null,
+    val romanText: List<String>? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+)
+
 /** La letra del tema [songId]: cargando, encontrada o inexistente. */
 /** [forced] es la fuente elegida a mano para este tema; null = automático según las prioridades. */
 data class LyricsState(val songId: Long = 0, val loading: Boolean = false, val result: LyricsResult? = null, val forced: String? = null)
@@ -107,6 +121,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _lyrics = MutableStateFlow(LyricsState())
     val lyrics = _lyrics.asStateFlow()
     private var lyricsJob: Job? = null
+    private val _extras = MutableStateFlow(LyricsExtras())
+    val lyricsExtras = _extras.asStateFlow()
+    private var extrasJob: Job? = null
     private val _sleep = MutableStateFlow(SleepState())
     val sleep = _sleep.asStateFlow()
     private var sleepJob: Job? = null
@@ -556,6 +573,50 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 }?.takeIf { it.lines.isNotEmpty() }
             }.getOrNull()
             _lyrics.value = LyricsState(song.id, false, result, forced)
+            refreshExtras()
+        }
+    }
+
+    fun toggleTranslation() {
+        _extras.update { it.copy(translate = !it.translate, error = null) }
+        refreshExtras()
+    }
+
+    fun toggleRoman() {
+        _extras.update { it.copy(roman = !it.roman, error = null) }
+        refreshExtras()
+    }
+
+    /** Pide lo que falta (traducción o letras latinas) para la letra que está abierta. */
+    private fun refreshExtras() {
+        val result = _lyrics.value.result ?: return
+        val now = _extras.value
+        val fresh = now.source === result
+        val needT = now.translate && !(fresh && now.translation != null)
+        val needR = now.roman && !(fresh && now.romanText != null)
+        if (!needT && !needR) return
+        extrasJob?.cancel()
+        _extras.update {
+            if (fresh) it.copy(busy = true, error = null)
+            else it.copy(source = result, translation = null, romanText = null, busy = true, error = null)
+        }
+        val target = java.util.Locale.getDefault().language
+        extrasJob = viewModelScope.launch {
+            val texts = result.lines.map { it.text }
+            var failed = false
+            if (needT) {
+                val t = runCatching { com.droxm.musica.data.lyrics.LyricsTranslate.translate(texts, target) }.getOrNull()
+                if (t == null) failed = true
+                _extras.update { if (it.source === result) it.copy(translation = t) else it }
+            }
+            if (needR) {
+                val r = runCatching { com.droxm.musica.data.lyrics.LyricsTranslate.romanize(texts) }.getOrNull()
+                _extras.update { if (it.source === result) it.copy(romanText = r) else it }
+            }
+            _extras.update {
+                if (it.source !== result) it
+                else it.copy(busy = false, error = if (failed) "No pude traducir: sin conexión o sin respuesta" else null)
+            }
         }
     }
 

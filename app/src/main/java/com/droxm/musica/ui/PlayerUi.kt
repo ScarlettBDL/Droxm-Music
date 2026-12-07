@@ -321,13 +321,8 @@ fun NowPlaying(
                 ) { queueShown ->
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (queueShown) {
-                    AnimatedVisibility(
-                        !hide,
-                        enter = expandVertically(tween(600, easing = FastOutSlowInEasing)) + fadeIn(tween(500)),
-                        exit = shrinkVertically(tween(600, easing = FastOutSlowInEasing)) + fadeOut(tween(350)),
-                    ) {
-                        SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
-                    }
+                    // En la letra el encabezado (carátula, título) se queda arriba.
+                    SongHeader(song, isFavorite, actions, vm, Modifier.padding(horizontal = 28.dp), showArtwork = true)
                     if (panel == "lyrics") LyricsPanel(song, state, vm, Modifier.fillMaxWidth().weight(1f), scrollHint)
                     else QueueList(queue, library, state, from, vm, Modifier.fillMaxWidth().weight(1f))
                 } else {
@@ -351,6 +346,7 @@ fun NowPlaying(
                     exit = shrinkVertically(tween(600, easing = FastOutSlowInEasing)) + fadeOut(tween(350)),
                 ) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (lyricsOn) LyricsSourceTab(song, vm)
                 // Separación entre el título (o la cola) y la barra de posición.
                 Spacer(Modifier.height(if (showQueue) 10.dp else 64.dp * scale))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {

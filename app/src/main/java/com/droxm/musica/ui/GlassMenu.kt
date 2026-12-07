@@ -166,18 +166,26 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = M
 @Composable
 private fun GlassRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(22.dp))
-        Text(label, Modifier.padding(start = 16.dp), fontSize = 16.sp)
+        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x24FFFFFF)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp))
+        }
+        Text(label, Modifier.padding(start = 14.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
 private fun SourceRow(title: String, subtitle: String, selected: Boolean, badge: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) Color(0x26FFFFFF) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
