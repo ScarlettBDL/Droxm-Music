@@ -95,6 +95,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         PlayLog.init(this)
+        com.droxm.musica.data.ExitLog.record(this)
+        PlayLog.w("servicio", "creado")
         com.droxm.musica.data.PoToken.init(this)
         OfflineIndex.init(this)
         UserLists.init(this)
@@ -132,7 +134,7 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(attributes, true)
             .setHandleAudioBecomingNoisy(true) // pausa al desconectar auriculares
-            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setWakeMode(C.WAKE_MODE_NETWORK) // también retiene el wifi: sin esto la red se duerme con la pantalla apagada
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
         player.skipSilenceEnabled = com.droxm.musica.data.Prefs.skipSilence.value
@@ -278,10 +280,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player ?: return
+        PlayLog.w("servicio", "app quitada de recientes (sonando=${player.isPlaying})")
         if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        PlayLog.w("servicio", "destruido (sonando=${session?.player?.isPlaying})")
         session?.run {
             player.release()
             release()
