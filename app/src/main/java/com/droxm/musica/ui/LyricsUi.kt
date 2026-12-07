@@ -3,6 +3,16 @@ package com.droxm.musica.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import com.droxm.musica.LyricsExtras
+import com.droxm.musica.data.lyrics.LyricsTranslate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,9 +64,8 @@ fun LyricsPanel(
 ) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     LaunchedEffect(song.id) { vm.loadLyrics(song) }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    LyricsSourceTab(song, vm)
-    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+    val extras by vm.lyricsExtras.collectAsStateWithLifecycle()
+    Box(modifier, contentAlignment = Alignment.Center) {
         val result = lyrics.result
         when {
             lyrics.songId != song.id || lyrics.loading ->
@@ -69,15 +78,70 @@ fun LyricsPanel(
                     color = Color.White, fontWeight = FontWeight.SemiBold,
                 )
             }
-            else -> LyricsList(result, state.positionMs, state.isPlaying, scrollHint) { vm.seekTo(it) }
+            else -> {
+                // Con traducción (o letras latinas) esa va en primer plano y el original queda chico debajo.
+                val view = remember(result, extras) { LyricsView.of(result, extras) }
+                val canRoman = remember(result) { LyricsTranslate.needsRoman(result.lines.map { it.text }) }
+                LyricsList(view.result, view.secondary, state.positionMs, state.isPlaying, scrollHint) { vm.seekTo(it) }
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (canRoman) {
+                        LyricsToolButton(Icons.Rounded.Language, "Pasar a letras latinas", extras.roman, extras.busy && extras.roman, vm::toggleRoman)
+                    } else Spacer(Modifier.size(46.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        extras.error?.let {
+                            Text(it, Modifier.padding(horizontal = 8.dp), fontSize = 11.sp, color = Color(0xB3FFFFFF), textAlign = TextAlign.Center)
+                        }
+                    }
+                    LyricsToolButton(Icons.Rounded.Translate, "Traducir la letra", extras.translate, extras.busy && extras.translate, vm::toggleTranslation)
+                }
+            }
         }
     }
+}
+
+/** Qué se dibuja: la letra a mostrar en grande y, por línea, el texto chico de abajo. */
+private class LyricsView(val result: LyricsResult, val secondary: List<String?>) {
+    companion object {
+        fun of(result: LyricsResult, extras: LyricsExtras): LyricsView {
+            val fresh = extras.source === result
+            val translation = extras.translation.takeIf { extras.translate && fresh }
+            val roman = extras.romanText.takeIf { extras.roman && fresh }
+            val originals = result.lines.map { it.text }
+            return when {
+                translation != null -> LyricsView(
+                    LyricsResult(result.source, LyricsTranslate.timed(result, translation), result.sync),
+                    originals.indices.map { roman?.getOrNull(it) ?: originals[it] },
+                )
+                roman != null -> LyricsView(
+                    LyricsResult(result.source, LyricsTranslate.timed(result, roman), result.sync),
+                    originals,
+                )
+                else -> LyricsView(result, emptyList())
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsToolButton(icon: ImageVector, label: String, on: Boolean, busy: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).clip(CircleShape)
+            .background(if (on) Color(0x4DFFFFFF) else Color(0x26FFFFFF))
+            .border(0.8.dp, Color(if (on) 0x80FFFFFF else 0x33FFFFFF), CircleShape)
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp, trackColor = Color(0x33FFFFFF))
+        else Icon(icon, label, Modifier.size(24.dp), tint = Color.White)
     }
 }
 
 @Composable
 private fun LyricsList(
-    result: LyricsResult, positionMs: Long, playing: Boolean,
+    result: LyricsResult, secondary: List<String?>, positionMs: Long, playing: Boolean,
     scrollHint: androidx.compose.ui.input.nestedscroll.NestedScrollConnection?, onSeek: (Long) -> Unit,
 ) {
     val lines = result.lines
@@ -111,7 +175,7 @@ private fun LyricsList(
     LazyColumn(
         Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }, listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
         itemsIndexed(lines) { index, line ->
-            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, index, index == active, synced, clock, onSeek)
+            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, secondary.getOrNull(index)?.takeIf { it.isNotBlank() && it != line.text }, index, index == active, synced, clock, onSeek)
         }
         item {
             Text(
@@ -123,7 +187,7 @@ private fun LyricsList(
 }
 
 @Composable
-private fun LyricRow(line: LyricLine, index: Int, isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricRow(line: LyricLine, secondary: String?, index: Int, isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit) {
     val alpha by animateFloatAsState(if (!synced || isActive) 1f else 0.38f, tween(450), label = "lyricAlpha")
     val scale by animateFloatAsState(if (synced && !isActive) 0.94f else 1f, tween(450), label = "lyricScale")
     // Al aparecer cada línea entra con un fundido, una tras otra.
@@ -135,12 +199,14 @@ private fun LyricRow(line: LyricLine, index: Int, isActive: Boolean, synced: Boo
             line.words.forEachIndexed { i, word ->
                 val end = word.endMs ?: line.words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
                 val p = ((positionMs - word.startMs).toFloat() / (end - word.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                withStyle(SpanStyle(color = lerp(Dimmed, Color.White, p))) { append(word.text) }
+                // La palabra que se está pintando brilla un poco hasta quedar completa.
+                val glow = if (p <= 0f || p >= 1f) 0f else 0.85f * (1f - p * p)
+                val shadow = if (glow > 0f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 22f) else null
+                withStyle(SpanStyle(color = lerp(Dimmed, Color.White, p), shadow = shadow)) { append(word.text) }
             }
         }
     } else buildAnnotatedString { append(line.text) }
-    Text(
-        text,
+    Column(
         Modifier.fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale; scaleY = scale
@@ -152,12 +218,29 @@ private fun LyricRow(line: LyricLine, index: Int, isActive: Boolean, synced: Boo
                 if (synced) it.clickable(remember { MutableInteractionSource() }, null) { onSeek(line.timeMs) } else it
             }
             .padding(vertical = 8.dp),
-        color = Color.White.copy(alpha = if (synced) alpha else 0.92f),
-        fontSize = if (synced) 26.sp else 20.sp,
-        lineHeight = if (synced) 32.sp else 28.sp,
-        fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium,
-        textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
-    )
+        horizontalAlignment = if (line.alignment == VoiceAlignment.OTHER) Alignment.End else Alignment.Start,
+    ) {
+        Text(
+            text,
+            Modifier.fillMaxWidth(),
+            color = Color.White.copy(alpha = if (synced) alpha else 0.92f),
+            fontSize = if (synced) 26.sp else 20.sp,
+            lineHeight = if (synced) 32.sp else 28.sp,
+            fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium,
+            textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
+        )
+        if (secondary != null) {
+            Text(
+                secondary,
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                color = Color.White.copy(alpha = if (!synced || isActive) 0.62f else 0.3f),
+                fontSize = if (synced) 15.sp else 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
+            )
+        }
+    }
 }
 
 /** "Letra" con una raya debajo, a la izquierda; al tocarlo se elige de qué fuente sale la letra. */
@@ -168,7 +251,7 @@ fun LyricsSourceTab(song: Song, vm: MusicViewModel) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     val current = lyrics.result?.source
     // 14 dp de aquí + 14 dp de relleno del botón: el texto cae en el margen de 28 dp del título.
-    Box(Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 10.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 4.dp), contentAlignment = Alignment.CenterStart) {
         Column(
             Modifier
                 .width(IntrinsicSize.Max)
