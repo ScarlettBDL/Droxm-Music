@@ -99,6 +99,12 @@ class PlaybackService : MediaSessionService() {
         PlayLog.init(this)
         com.droxm.musica.data.ExitLog.record(this)
         PlayLog.w("servicio", "creado")
+        // Si el cierre es un fallo de la app, queda escrito antes de que el proceso muera.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            PlayLog.w("FALLO", "${thread.name}: ${error.javaClass.name}: ${error.message}\n" + error.stackTrace.take(12).joinToString("\n") { "    $it" })
+            previous?.uncaughtException(thread, error)
+        }
         com.droxm.musica.data.MemLog.log(this, "memoria al crear")
         com.droxm.musica.data.PoToken.init(this)
         OfflineIndex.init(this)
@@ -156,6 +162,14 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             private var retriedId: String? = null
             private var retries = 0
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlayLog.w("player", "sonando=$isPlaying")
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                PlayLog.w("player", "quiere sonar=$playWhenReady motivo=$reason")
+            }
 
             override fun onPlaybackStateChanged(state: Int) {
                 val name = when (state) {
@@ -250,10 +264,21 @@ class PlaybackService : MediaSessionService() {
 
     /** Reconstruye la URI de cada tema y atiende los botones propios de la notificación. */
     private val Controls = object : MediaSession.Callback {
+        // Solo registro: deja constancia de qué se pidió justo antes de un cierre.
+        override fun onPlayerCommandRequest(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommand: Int,
+        ): Int {
+            PlayLog.w("sesión", "comando $playerCommand de ${controller.packageName} (sonando=${session.player.isPlaying}, estado=${session.player.playbackState})")
+            return super.onPlayerCommandRequest(session, controller, playerCommand)
+        }
+
         override fun onConnect(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            PlayLog.w("sesión", "conecta ${controller.packageName}")
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_FAVORITE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))

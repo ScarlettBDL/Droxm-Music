@@ -30,7 +30,7 @@ object ExitLog {
                     ApplicationExitInfo.REASON_OTHER -> "otro motivo del sistema"
                     else -> "código ${info.reason}"
                 }
-                PlayLog.w("proceso", "terminó hace ${(System.currentTimeMillis() - info.timestamp) / 60_000} min: $reason · ${info.description.orEmpty()} · importancia ${info.importance}")
+                PlayLog.w("proceso", "terminó hace ${(System.currentTimeMillis() - info.timestamp) / 60_000} min: $reason · ${info.description.orEmpty()} · importancia ${info.importance} · estado ${info.status} · RAM ${info.pss / 1024} MB (rss ${info.rss / 1024} MB)")
             }
         }
     }
