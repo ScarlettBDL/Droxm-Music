@@ -348,7 +348,8 @@ fun SettingsScreen(
             },
             {
                 Tile(Icons.Rounded.BugReport, Color(0xFF8E8E93), "Compartir registro", "Para revisar fallos de reproducción", onClick = {
-                    val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                    val log = "Ahora: ${com.droxm.musica.data.MemLog.snapshot(context)}\n\n" +
+                        com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
                     context.startActivity(
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
@@ -356,6 +357,13 @@ fun SettingsScreen(
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }) { Chevron() }
+            },
+            {
+                Tile(Icons.Rounded.RestartAlt, Color(0xFF8E8E93), "Reiniciar registro", "Borra los datos viejos y empieza de cero", onClick = {
+                    com.droxm.musica.data.PlayLog.clear()
+                    com.droxm.musica.data.MemLog.log(context)
+                    android.widget.Toast.makeText(context, "Registro reiniciado", android.widget.Toast.LENGTH_SHORT).show()
+                })
             },
         )
     }
