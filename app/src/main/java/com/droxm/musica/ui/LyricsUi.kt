@@ -1,5 +1,13 @@
 package com.droxm.musica.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -175,7 +183,10 @@ private fun LyricsList(
     LazyColumn(
         Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }, listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
         itemsIndexed(lines) { index, line ->
-            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(line, secondary.getOrNull(index)?.takeIf { it.isNotBlank() && it != line.text }, index, index == active, synced, clock, onSeek)
+            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(
+                line, secondary.getOrNull(index)?.takeIf { it.isNotBlank() && it != line.text },
+                index, kotlin.math.abs(index - active), index == active, synced, clock, onSeek,
+            )
         }
         item {
             Text(
@@ -186,31 +197,26 @@ private fun LyricsList(
     }
 }
 
+/** Lo que una fila muestra; si cambia (traducción, letras latinas) el texto se renueva con animación. */
+private data class RowContent(val text: String, val secondary: String?)
+
 @Composable
-private fun LyricRow(line: LyricLine, secondary: String?, index: Int, isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricRow(
+    line: LyricLine, secondary: String?, index: Int, distance: Int,
+    isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit,
+) {
     val alpha by animateFloatAsState(if (!synced || isActive) 1f else 0.38f, tween(450), label = "lyricAlpha")
     val scale by animateFloatAsState(if (synced && !isActive) 0.94f else 1f, tween(450), label = "lyricScale")
     // Al aparecer cada línea entra con un fundido, una tras otra.
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(minOf(index, 10) * 45L); shown = true }
     val entry by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "lyricEntry")
-    val text = if (isActive && line.words.isNotEmpty()) {
-        buildAnnotatedString {
-            line.words.forEachIndexed { i, word ->
-                val end = word.endMs ?: line.words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
-                val p = ((positionMs - word.startMs).toFloat() / (end - word.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                // La palabra que se está pintando brilla un poco hasta quedar completa.
-                val glow = if (p <= 0f || p >= 1f) 0f else 0.85f * (1f - p * p)
-                val shadow = if (glow > 0f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 22f) else null
-                withStyle(SpanStyle(color = lerp(Dimmed, Color.White, p), shadow = shadow)) { append(word.text) }
-            }
-        }
-    } else buildAnnotatedString { append(line.text) }
+    val other = line.alignment == VoiceAlignment.OTHER
     Column(
         Modifier.fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale; scaleY = scale
-                transformOrigin = TransformOrigin(if (line.alignment == VoiceAlignment.OTHER) 1f else 0f, 0.5f)
+                transformOrigin = TransformOrigin(if (other) 1f else 0f, 0.5f)
                 translationY = (1f - entry) * 24f
             }
             .alpha(entry)
@@ -218,27 +224,55 @@ private fun LyricRow(line: LyricLine, secondary: String?, index: Int, isActive: 
                 if (synced) it.clickable(remember { MutableInteractionSource() }, null) { onSeek(line.timeMs) } else it
             }
             .padding(vertical = 8.dp),
-        horizontalAlignment = if (line.alignment == VoiceAlignment.OTHER) Alignment.End else Alignment.Start,
+        horizontalAlignment = if (other) Alignment.End else Alignment.Start,
     ) {
-        Text(
-            text,
+        // Cascada: las líneas cercanas a la actual cambian primero y las lejanas después.
+        val wait = distance.coerceAtMost(8) * 55
+        AnimatedContent(
+            RowContent(line.text, secondary),
             Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = if (synced) alpha else 0.92f),
-            fontSize = if (synced) 26.sp else 20.sp,
-            lineHeight = if (synced) 32.sp else 28.sp,
-            fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium,
-            textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
-        )
-        if (secondary != null) {
-            Text(
-                secondary,
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                color = Color.White.copy(alpha = if (!synced || isActive) 0.62f else 0.3f),
-                fontSize = if (synced) 15.sp else 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = if (line.alignment == VoiceAlignment.OTHER) TextAlign.End else TextAlign.Start,
-            )
+            transitionSpec = {
+                (fadeIn(tween(480, wait, FastOutSlowInEasing)) + slideInVertically(tween(480, wait, FastOutSlowInEasing)) { it / 2 })
+                    .togetherWith(fadeOut(tween(260, wait)) + slideOutVertically(tween(320, wait, FastOutSlowInEasing)) { -it / 3 })
+                    .using(SizeTransform(clip = false) { _, _ -> tween(420, wait, FastOutSlowInEasing) })
+            },
+            label = "lyricSwap",
+        ) { content ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = if (other) Alignment.End else Alignment.Start) {
+                val painting = isActive && line.words.isNotEmpty() && content.text == line.text
+                val text = if (painting) {
+                    buildAnnotatedString {
+                        line.words.forEachIndexed { i, word ->
+                            val end = word.endMs ?: line.words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
+                            val p = ((positionMs - word.startMs).toFloat() / (end - word.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                            // La palabra que se está pintando brilla un poco hasta quedar completa.
+                            val glow = if (p <= 0f || p >= 1f) 0f else 0.85f * (1f - p * p)
+                            val shadow = if (glow > 0f) Shadow(Color.White.copy(alpha = glow), Offset.Zero, 22f) else null
+                            withStyle(SpanStyle(color = lerp(Dimmed, Color.White, p), shadow = shadow)) { append(word.text) }
+                        }
+                    }
+                } else buildAnnotatedString { append(content.text) }
+                Text(
+                    text,
+                    Modifier.fillMaxWidth(),
+                    color = Color.White.copy(alpha = if (synced) alpha else 0.92f),
+                    fontSize = if (synced) 26.sp else 20.sp,
+                    lineHeight = if (synced) 32.sp else 28.sp,
+                    fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = if (other) TextAlign.End else TextAlign.Start,
+                )
+                if (content.secondary != null) {
+                    Text(
+                        content.secondary,
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                        color = Color.White.copy(alpha = if (!synced || isActive) 0.62f else 0.3f),
+                        fontSize = if (synced) 15.sp else 14.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = if (other) TextAlign.End else TextAlign.Start,
+                    )
+                }
+            }
         }
     }
 }

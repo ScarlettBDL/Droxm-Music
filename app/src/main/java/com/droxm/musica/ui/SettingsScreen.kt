@@ -204,6 +204,37 @@ fun SettingsScreen(
                 )
             },
             {
+                // Muchos teléfonos cierran las apps en segundo plano para ahorrar batería; esto la exceptúa.
+                val power = remember { context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager }
+                var unrestricted by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
+                val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+                DisposableEffect(lifecycle) {
+                    val watcher = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            unrestricted = power.isIgnoringBatteryOptimizations(context.packageName)
+                        }
+                    }
+                    lifecycle.addObserver(watcher)
+                    onDispose { lifecycle.removeObserver(watcher) }
+                }
+                Tile(
+                    Icons.Rounded.BatteryChargingFull, Color(0xFF34C759), "Seguir sonando en segundo plano",
+                    if (unrestricted) "Sin límites de batería · activado" else "Evita que el sistema cierre la app mientras suena",
+                    onClick = {
+                        if (!unrestricted) {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                        .setData(android.net.Uri.parse("package:${context.packageName}")),
+                                )
+                            }.onFailure {
+                                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                            }
+                        }
+                    },
+                ) { if (unrestricted) Icon(Icons.Rounded.Check, null, tint = Color(0xFF34C759)) else Chevron() }
+            },
+            {
                 SwitchTile(
                     Icons.Rounded.AllInclusive, Color(0xFFFF375F), "Reproducción infinita",
                     "Al terminar la cola sigue con música del teléfono", player.autoplay,
