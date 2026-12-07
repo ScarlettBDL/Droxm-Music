@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.droxm.musica.MainActivity
 import com.droxm.musica.data.AudioCache
@@ -50,6 +51,7 @@ class PlaybackService : MediaSessionService() {
     private var streamFactory: CacheDataSource.Factory? = null
     private val prefetcher = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var memoryJob: kotlinx.coroutines.Job? = null
 
     @Volatile
     private var prefetching: CacheWriter? = null
@@ -97,6 +99,7 @@ class PlaybackService : MediaSessionService() {
         PlayLog.init(this)
         com.droxm.musica.data.ExitLog.record(this)
         PlayLog.w("servicio", "creado")
+        com.droxm.musica.data.MemLog.log(this, "memoria al crear")
         com.droxm.musica.data.PoToken.init(this)
         OfflineIndex.init(this)
         UserLists.init(this)
@@ -138,6 +141,13 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
         player.skipSilenceEnabled = com.droxm.musica.data.Prefs.skipSilence.value
+        // Cada 30 s anota la memoria mientras el servicio vive (y suena algo o está en pausa).
+        memoryJob = scope.launch(Dispatchers.Default) {
+            while (true) {
+                delay(30_000)
+                com.droxm.musica.data.MemLog.log(this@PlaybackService)
+            }
+        }
         scope.launch { com.droxm.musica.data.Prefs.skipSilence.collect { player.skipSilenceEnabled = it } }
         // Si el tema llega como itag 18 (audio + video), el video se descarta.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -284,7 +294,15 @@ class PlaybackService : MediaSessionService() {
         if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        PlayLog.w("sistema", "pide liberar memoria: ${com.droxm.musica.data.MemLog.trimName(level)}")
+        com.droxm.musica.data.MemLog.log(this)
+    }
+
     override fun onDestroy() {
+        com.droxm.musica.data.MemLog.log(this, "memoria al destruir")
+        memoryJob?.cancel()
         PlayLog.w("servicio", "destruido (sonando=${session?.player?.isPlaying})")
         session?.run {
             player.release()

@@ -27,6 +27,13 @@ object PlayLog {
         }
     }
 
+    /** Empieza un registro nuevo, sin los datos viejos. */
+    @Synchronized
+    fun clear() {
+        runCatching { file?.writeText("") }
+        w("registro", "reiniciado")
+    }
+
     @Synchronized
     fun tail(): String = runCatching { file?.readText()?.takeLast(30_000).orEmpty() }.getOrDefault("")
 }
