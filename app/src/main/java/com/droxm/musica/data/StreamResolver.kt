@@ -109,6 +109,12 @@ object StreamResolver {
     private val WEB_REMIX = Client("WEB_REMIX", "1.20250101.01.00", WEB_UA, ORIGIN, 67)
     private val WEB = Client("WEB", "2.20250101.00.00", WEB_UA, "https://www.youtube.com", 1)
 
+    /** Cliente de TV (el `tv_downgraded` de yt-dlp): acepta la cookie y no pide PO token. */
+    private val TV = Client(
+        "TVHTML5", "5.20260707", "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+        "https://www.youtube.com", 7,
+    )
+
     private class Cached(val stream: ResolvedStream, val at: Long)
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -143,7 +149,7 @@ object StreamResolver {
         for (client in clients()) {
             val t0 = System.currentTimeMillis()
             try {
-                val own = tokens?.let { forClient(client, it) }
+                val own = tokens?.takeIf { client !== TV }?.let { forClient(client, it) }
                 val options = ask(client, videoId, own)
                 if (options.isEmpty()) {
                     PlayLog.w("resolve", "$videoId ${client.name}: sin audio directo (${System.currentTimeMillis() - t0} ms)")
@@ -171,7 +177,9 @@ object StreamResolver {
             } catch (e: Exception) {
                 PlayLog.w("resolve", "$videoId ${client.name}: ${e.message} (${System.currentTimeMillis() - t0} ms)")
                 demote(client)
-                last = e
+                // Con sesión, el motivo que vale es el de un cliente con cuenta: los nativos
+                // van anónimos y siempre piden confirmar la edad.
+                if (session == null || client.origin != null) last = e
             }
         }
         // Ningún cliente dio una URL que sirva: se avisa y se espera un rato antes de volver a golpear a YouTube.
@@ -268,7 +276,10 @@ object StreamResolver {
         // ambos casos, si uno falla o devuelve algo que googlevideo rechaza, se
         // sigue con el resto de la lista.
         val list = mutableListOf<Client>()
-        if (session != null) list += WEB_REMIX
+        if (session != null) {
+            list += WEB_REMIX
+            list += TV
+        }
         list += ANDROID_VR
         list += ANDROID_TESTSUITE
         list += ANDROID_MUSIC
@@ -438,6 +449,7 @@ object StreamResolver {
             name.startsWith("ANDROID") -> ANDROID
             name.startsWith("IOS") -> IOS
             name == "WEB_REMIX" -> WEB_REMIX
+            name == "TVHTML5" -> TV
             name.startsWith("WEB") || name == "MWEB" -> WEB
             else -> IOS
         }
