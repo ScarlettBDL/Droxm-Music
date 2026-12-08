@@ -211,6 +211,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         Downloads.init(app)
         com.droxm.musica.data.PlayLog.init(app)
         com.droxm.musica.data.PoToken.init(app)
+        com.droxm.musica.data.Solver.init(app)
         com.droxm.musica.data.OfflineIndex.init(app)
         StreamResolver.session = session
         controllerFuture.addListener({

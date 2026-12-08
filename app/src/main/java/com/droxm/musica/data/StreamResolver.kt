@@ -259,7 +259,7 @@ object StreamResolver {
         if (clientNameOf(url) != null) {
             val client = clientFor(url)
             demoted[client.name] = System.currentTimeMillis() + DEMOTE_MS
-            if (client.origin != null) Decipher.forget()
+            if (client.origin != null) Solver.forget()
         }
         // Un visitante marcado como bot es una causa posible; se pide otro.
         visitorId = null
@@ -295,7 +295,7 @@ object StreamResolver {
 
     private fun ask(client: Client, videoId: String, tokens: Tokens?): List<ResolvedStream> {
         val web = client.origin != null
-        val timestamp = if (web) Decipher.signatureTimestamp(videoId) else null
+        val timestamp = if (web) Solver.signatureTimestamp(playerFor(client)) else null
         val body = JSONObject()
             .put("context", context(client, tokens?.visitor))
             .apply {
@@ -306,6 +306,7 @@ object StreamResolver {
             .apply {
                 timestamp?.let {
                     val playback = JSONObject().put("signatureTimestamp", it)
+                        .put("html5Preference", "HTML5_PREF_WANTS")
                     put("playbackContext", JSONObject().put("contentPlaybackContext", playback))
                 }
             }
@@ -338,6 +339,7 @@ object StreamResolver {
             val active = session
             if (active != null && client.origin != null) {
                 connection.setRequestProperty("Cookie", active.cookie)
+                connection.setRequestProperty("X-Origin", client.origin)
                 connection.setRequestProperty("X-Goog-AuthUser", active.authUser ?: "0")
                 AuthStore.authorization(active.cookie, client.origin)
                     ?.let { connection.setRequestProperty("Authorization", it) }
@@ -368,7 +370,8 @@ object StreamResolver {
         if (client.name == "IOS") json.put("deviceModel", "iPhone16,2")
         val context = JSONObject().put("client", json)
         session?.let { active ->
-            if (client.origin != null) {
+            // yt-dlp no manda `onBehalfOfUser`; en TV puede hacer que YouTube rechace el pedido.
+            if (client.origin != null && client !== TV) {
                 active.dataSyncId?.let { context.put("user", JSONObject().put("onBehalfOfUser", it)) }
             }
         }
@@ -420,8 +423,13 @@ object StreamResolver {
         // Último recurso: itag 18 (360p con audio), que no pide PO token.
         formats.firstOrNull { it.optInt("itag") == 18 && mime(it).startsWith("video/") }?.let { picked += it }
 
-        val result = picked.mapNotNull { format ->
-            Decipher.url(videoId, format)?.let { stream(format, it, mime(format)) }
+        val urls = if (client.origin != null) {
+            Solver.urls(playerFor(client), picked)
+        } else {
+            picked.map { format -> format.optString("url").takeIf { it.isNotBlank() && it != "null" } }
+        }
+        val result = picked.zip(urls).mapNotNull { (format, url) ->
+            url?.let { stream(format, it, mime(format)) }
         }
         if (result.isEmpty()) {
             PlayLog.w(
@@ -433,6 +441,8 @@ object StreamResolver {
         }
         return result
     }
+
+    private fun playerFor(client: Client) = if (client === TV) Solver.TV_PLAYER else Solver.WEB_PLAYER
 
     private fun collectFormats(array: JSONArray?, out: MutableList<JSONObject>) {
         if (array == null) return
