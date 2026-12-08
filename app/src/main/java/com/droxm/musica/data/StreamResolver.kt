@@ -66,7 +66,6 @@ object StreamResolver {
     var session: Session? = null
 
     private const val ORIGIN = "https://music.youtube.com"
-    private const val API = "$ORIGIN/youtubei/v1/player?prettyPrint=false"
     private const val TTL_MS = 60 * 60 * 1000L
     private const val WEB_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -132,9 +131,10 @@ object StreamResolver {
     /** Versión bloqueante: la usa el `ResolvingDataSource` de ExoPlayer. */
     fun resolveBlocking(videoId: String): ResolvedStream {
         cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
-        if ((blocked[videoId] ?: 0L) > System.currentTimeMillis()) throw IOException(BLOCKED_MESSAGE)
+        blocked[videoId]?.let { if (it.until > System.currentTimeMillis()) throw IOException(it.message) }
         var last: Exception? = null
-        // PO tokens: uno atado al visitante (va en la URL de googlevideo) y otro atado al video (va en `player`).
+        // PO tokens: uno para la URL de googlevideo (atado al visitante, o a la cuenta en los
+        // clientes web con sesión) y otro atado al video (va en `player`).
         val visitor = visitorId()
         val gvsToken = visitor?.let { PoToken.mint(it) }
         val playerToken = if (gvsToken != null) PoToken.mint(videoId) else null
@@ -143,7 +143,8 @@ object StreamResolver {
         for (client in clients()) {
             val t0 = System.currentTimeMillis()
             try {
-                val options = ask(client, videoId, tokens)
+                val own = tokens?.let { forClient(client, it) }
+                val options = ask(client, videoId, own)
                 if (options.isEmpty()) {
                     PlayLog.w("resolve", "$videoId ${client.name}: sin audio directo (${System.currentTimeMillis() - t0} ms)")
                     demote(client)
@@ -174,9 +175,18 @@ object StreamResolver {
             }
         }
         // Ningún cliente dio una URL que sirva: se avisa y se espera un rato antes de volver a golpear a YouTube.
-        blocked[videoId] = System.currentTimeMillis() + BLOCK_MS
-        if (last == null) throw IOException(BLOCKED_MESSAGE)
-        throw IOException("No se pudo obtener el audio${last?.message?.let { ": $it" } ?: ""}")
+        val message = last?.message?.let { "No se pudo obtener el audio: $it" } ?: NO_AUDIO_MESSAGE
+        // Los reintentos del reproductor repiten este mismo motivo.
+        blocked[videoId] = Blocked(System.currentTimeMillis() + BLOCK_MS, message)
+        throw IOException(message)
+    }
+
+    /** Con sesión, el token de la URL de un cliente web va atado a la cuenta, no al visitante. */
+    private fun forClient(client: Client, tokens: Tokens): Tokens {
+        val account = session?.dataSyncId
+        if (client.origin == null || account == null) return tokens
+        val gvs = PoToken.mint(account) ?: return tokens
+        return Tokens(tokens.visitor, gvs, tokens.player)
     }
 
     private fun demote(client: Client) {
@@ -209,9 +219,10 @@ object StreamResolver {
     }
 
     /** Temas para los que ningún cliente dio una URL que pasara la prueba: no se reintenta enseguida. */
-    private val blocked = ConcurrentHashMap<String, Long>()
+    private class Blocked(val until: Long, val message: String)
+    private val blocked = ConcurrentHashMap<String, Blocked>()
     private const val BLOCK_MS = 45_000L
-    private const val BLOCKED_MESSAGE = "YouTube bloqueó este tema (rechazó incluso con PO token)"
+    private const val NO_AUDIO_MESSAGE = "YouTube no dio un audio que se pueda reproducir"
 
     /** El cliente que debe acompañar la descarga de bytes de [url]. */
     fun mediaHeadersFor(url: String): Map<String, String> = clientFor(url).let { client ->
@@ -238,7 +249,9 @@ object StreamResolver {
     fun onPlaybackRefused(url: String, code: Int) {
         cache.clear()
         if (clientNameOf(url) != null) {
-            demoted[clientFor(url).name] = System.currentTimeMillis() + DEMOTE_MS
+            val client = clientFor(url)
+            demoted[client.name] = System.currentTimeMillis() + DEMOTE_MS
+            if (client.origin != null) Decipher.forget()
         }
         // Un visitante marcado como bot es una causa posible; se pide otro.
         visitorId = null
@@ -270,8 +283,8 @@ object StreamResolver {
     private class Tokens(val visitor: String?, val gvs: String, val player: String)
 
     private fun ask(client: Client, videoId: String, tokens: Tokens?): List<ResolvedStream> {
-        // Solo los clientes nativos: los web exigen además descifrar firmas, que acá no se hace.
-        val tokens = tokens?.takeIf { client.origin == null }
+        val web = client.origin != null
+        val timestamp = if (web) Decipher.signatureTimestamp(videoId) else null
         val body = JSONObject()
             .put("context", context(client, tokens?.visitor))
             .apply {
@@ -279,12 +292,20 @@ object StreamResolver {
                     put("serviceIntegrityDimensions", JSONObject().put("poToken", it.player))
                 }
             }
+            .apply {
+                timestamp?.let {
+                    val playback = JSONObject().put("signatureTimestamp", it)
+                    put("playbackContext", JSONObject().put("contentPlaybackContext", playback))
+                }
+            }
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
             .apply { client.params?.let { put("params", it) } }
 
-        val connection = URL(API).openConnection() as HttpURLConnection
+        // Cada cliente web pregunta en su propio dominio: el origen firmado tiene que coincidir.
+        val connection = URL("${client.origin ?: ORIGIN}/youtubei/v1/player?prettyPrint=false")
+            .openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
@@ -315,7 +336,7 @@ object StreamResolver {
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IOException("HTTP $code")
-            return parse(JSONObject(text), client, tokens?.gvs)
+            return parse(JSONObject(text), videoId, client, tokens?.gvs)
         } finally {
             connection.disconnect()
         }
@@ -343,7 +364,7 @@ object StreamResolver {
         return context
     }
 
-    private fun parse(root: JSONObject, client: Client, pot: String?): List<ResolvedStream> {
+    private fun parse(root: JSONObject, videoId: String, client: Client, pot: String?): List<ResolvedStream> {
         val status = root.optJSONObject("playabilityStatus")
         val state = status?.optString("status").orEmpty()
         if (state.isNotEmpty() && state != "OK") {
@@ -369,26 +390,35 @@ object StreamResolver {
             origin = client.origin,
         )
 
-        val result = mutableListOf<ResolvedStream>()
-        val audio = formats.mapNotNull { format ->
-            val mime = format.optString("mimeType")
-            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
-            if (!mime.startsWith("audio/")) return@mapNotNull null
-            stream(format, url, mime)
-        }
+        // Se elige por tipo y calidad antes de descifrar: así solo se descifra lo que se va a probar.
+        fun mime(format: JSONObject) = format.optString("mimeType")
+        fun kbps(format: JSONObject) = (format.optLong("bitrate") / 1000).toInt()
+        fun usable(format: JSONObject) =
+            format.has("url") || format.has("signatureCipher") || format.has("cipher")
+
+        val audio = formats.filter { mime(it).startsWith("audio/") && usable(it) }
         // M4A primero: se reproduce en cualquier Android y el etiquetado lo
         // entiende. Dentro de ese grupo, la calidad más alta sin pasarse de 256.
-        val best = audio.filter { it.mimeType.startsWith("audio/mp4") && it.kbps <= 256 }.maxByOrNull { it.kbps }
-            ?: audio.filter { it.mimeType.startsWith("audio/mp4") }.maxByOrNull { it.kbps }
-            ?: audio.maxByOrNull { it.kbps }
-        best?.let { result += it }
+        val best = audio.filter { mime(it).startsWith("audio/mp4") && kbps(it) <= 256 }.maxByOrNull(::kbps)
+            ?: audio.filter { mime(it).startsWith("audio/mp4") }.maxByOrNull(::kbps)
+            ?: audio.maxByOrNull(::kbps)
+        val picked = mutableListOf<JSONObject>()
+        best?.let { picked += it }
         // El resto del audio, por si el mejor exige PO token y otro no.
-        audio.filter { it !== best }.sortedByDescending { it.kbps }.take(2).forEach { result += it }
+        picked += audio.filter { it !== best }.sortedByDescending(::kbps).take(2)
         // Último recurso: itag 18 (360p con audio), que no pide PO token.
-        formats.firstOrNull { it.optInt("itag") == 18 }?.let { format ->
-            val url = format.optString("url").takeIf { it.isNotBlank() && it != "null" }
-            val mime = format.optString("mimeType")
-            if (url != null && mime.startsWith("video/")) result += stream(format, url, mime)
+        formats.firstOrNull { it.optInt("itag") == 18 && mime(it).startsWith("video/") }?.let { picked += it }
+
+        val result = picked.mapNotNull { format ->
+            Decipher.url(videoId, format)?.let { stream(format, it, mime(format)) }
+        }
+        if (result.isEmpty()) {
+            PlayLog.w(
+                "resolve",
+                "$videoId ${client.name}: formatos=${formats.size} con url=${formats.count { it.has("url") }} " +
+                    "cifrados=${formats.count { it.has("signatureCipher") || it.has("cipher") }} " +
+                    "sabr=${data.has("serverAbrStreamingUrl")}",
+            )
         }
         return result
     }

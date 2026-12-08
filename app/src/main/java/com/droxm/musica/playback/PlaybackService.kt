@@ -107,6 +107,10 @@ class PlaybackService : MediaSessionService() {
         }
         com.droxm.musica.data.MemLog.log(this, "memoria al crear")
         com.droxm.musica.data.PoToken.init(this)
+        // El servicio puede arrancar sin que se abra la app: sin esto iría sin cuenta.
+        if (StreamResolver.session == null) {
+            StreamResolver.session = com.droxm.musica.auth.AuthStore(this).load()
+        }
         OfflineIndex.init(this)
         UserLists.init(this)
         com.droxm.musica.data.Prefs.init(this)
