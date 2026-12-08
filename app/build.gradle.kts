@@ -11,8 +11,8 @@ android {
         applicationId = "com.droxm.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.26"
+        versionCode = 27
+        versionName = "0.27"
     }
     // La firma real viene de variables de entorno (secretos de GitHub); sin ellas se usa
     // la clave TEMPORAL y pública del repo, solo para que compile.
@@ -46,7 +46,6 @@ android {
     }
     buildFeatures { compose = true }
     compileOptions {
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -72,6 +71,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
 }

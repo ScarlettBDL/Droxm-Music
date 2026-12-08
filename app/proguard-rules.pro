@@ -14,11 +14,7 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# NewPipeExtractor corre el JavaScript del reproductor con Rhino.
--keep class org.mozilla.javascript.** { *; }
--keep class org.mozilla.classfile.ClassFileWriter
--dontwarn org.mozilla.javascript.tools.**
--dontwarn java.beans.**
--dontwarn javax.script.**
--dontwarn jdk.dynalink.**
--dontwarn com.google.re2j.**
+# Igual el puente del solver de firmas.
+-keepclassmembers class com.droxm.musica.data.Solver$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
