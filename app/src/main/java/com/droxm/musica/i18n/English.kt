@@ -579,4 +579,10 @@ internal val English: Map<String, String> = mapOf(
         "Reorder",
     "Mover al principio" to
         "Move to top",
+    "Transición suave" to
+        "Crossfade",
+    "Funde el final de cada canción con la siguiente" to
+        "Blends the end of each song into the next",
+    "Desactivado" to
+        "Off",
 )

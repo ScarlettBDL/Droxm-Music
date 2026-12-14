@@ -579,4 +579,10 @@ internal val Chinese: Map<String, String> = mapOf(
         "排序",
     "Mover al principio" to
         "移到顶部",
+    "Transición suave" to
+        "淡入淡出",
+    "Funde el final de cada canción con la siguiente" to
+        "将每首歌的结尾与下一首融合",
+    "Desactivado" to
+        "关闭",
 )

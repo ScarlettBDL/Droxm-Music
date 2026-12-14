@@ -55,6 +55,7 @@ class PlaybackService : MediaSessionService() {
     private val prefetcher = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var memoryJob: kotlinx.coroutines.Job? = null
+    private var crossfader: Crossfader? = null
 
     @Volatile
     private var prefetching: CacheWriter? = null
@@ -228,6 +229,23 @@ class PlaybackService : MediaSessionService() {
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshButtons()
         })
+        // Segundo reproductor, solo para el final del tema durante el fundido: sin foco de
+        // audio (lo maneja el principal) y con un búfer chico para no gastar memoria.
+        crossfader = Crossfader(player, {
+            ExoPlayer.Builder(this)
+                .setAudioAttributes(attributes, false)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(15_000, 15_000, 500, 1_000)
+                        .build(),
+                )
+                .build().also { tail ->
+                    tail.skipSilenceEnabled = player.skipSilenceEnabled
+                    tail.trackSelectionParameters = player.trackSelectionParameters
+                }
+        }, { com.droxm.musica.data.Prefs.crossfade.value }).also { it.start(scope) }
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -346,6 +364,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         com.droxm.musica.data.MemLog.log(this, "memoria al destruir")
         memoryJob?.cancel()
+        crossfader?.stop()
         PlayLog.w("servicio", "destruido (sonando=${session?.player?.isPlaying})")
         session?.run {
             player.release()

@@ -579,4 +579,10 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Urutkan",
     "Mover al principio" to
         "Pindah ke atas",
+    "Transición suave" to
+        "Transisi halus",
+    "Funde el final de cada canción con la siguiente" to
+        "Menyatukan akhir tiap lagu dengan lagu berikutnya",
+    "Desactivado" to
+        "Mati",
 )

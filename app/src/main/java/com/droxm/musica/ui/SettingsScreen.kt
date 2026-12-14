@@ -223,6 +223,16 @@ fun SettingsScreen(
                 )
             },
             {
+                val crossfade by Prefs.crossfade.collectAsStateWithLifecycle()
+                Tile(Icons.Rounded.Tune, Color(0xFFAF52DE), tr("Transición suave"), tr("Funde el final de cada canción con la siguiente")) {}
+                Column(Modifier.padding(start = 40.dp, bottom = 10.dp)) {
+                    Pills(
+                        listOf(0, 3, 6, 9, 12), crossfade,
+                        { if (it == 0) tr("Desactivado") else "$it s" }, Prefs::setCrossfade, Modifier.padding(0.dp),
+                    )
+                }
+            },
+            {
                 // Muchos teléfonos cierran las apps en segundo plano para ahorrar batería; esto la exceptúa.
                 val power = remember { context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager }
                 var unrestricted by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }

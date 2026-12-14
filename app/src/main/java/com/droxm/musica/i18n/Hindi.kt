@@ -579,4 +579,10 @@ internal val Hindi: Map<String, String> = mapOf(
         "क्रम बदलें",
     "Mover al principio" to
         "सबसे ऊपर ले जाएँ",
+    "Transición suave" to
+        "क्रॉसफ़ेड",
+    "Funde el final de cada canción con la siguiente" to
+        "हर गाने के अंत को अगले से मिलाता है",
+    "Desactivado" to
+        "बंद",
 )

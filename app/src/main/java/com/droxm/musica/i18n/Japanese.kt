@@ -579,4 +579,10 @@ internal val Japanese: Map<String, String> = mapOf(
         "並べ替え",
     "Mover al principio" to
         "先頭へ移動",
+    "Transición suave" to
+        "クロスフェード",
+    "Funde el final de cada canción con la siguiente" to
+        "曲の終わりを次の曲に重ねます",
+    "Desactivado" to
+        "オフ",
 )

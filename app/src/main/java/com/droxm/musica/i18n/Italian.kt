@@ -579,4 +579,10 @@ internal val Italian: Map<String, String> = mapOf(
         "Riordina",
     "Mover al principio" to
         "Sposta in cima",
+    "Transición suave" to
+        "Dissolvenza incrociata",
+    "Funde el final de cada canción con la siguiente" to
+        "Sfuma la fine di ogni brano nel successivo",
+    "Desactivado" to
+        "Disattivato",
 )

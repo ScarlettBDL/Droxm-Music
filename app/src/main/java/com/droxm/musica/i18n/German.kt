@@ -579,4 +579,10 @@ internal val German: Map<String, String> = mapOf(
         "Neu ordnen",
     "Mover al principio" to
         "An den Anfang",
+    "Transición suave" to
+        "Überblenden",
+    "Funde el final de cada canción con la siguiente" to
+        "Blendet das Ende jedes Titels in den nächsten über",
+    "Desactivado" to
+        "Aus",
 )

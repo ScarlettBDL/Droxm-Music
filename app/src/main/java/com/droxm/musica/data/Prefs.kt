@@ -48,6 +48,10 @@ object Prefs {
     private val _wifiOnly = MutableStateFlow(false)
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
 
+    private val _crossfade = MutableStateFlow(0)
+    /** Segundos de fundido entre temas; 0 lo desactiva. */
+    val crossfade: StateFlow<Int> = _crossfade.asStateFlow()
+
     /** Orden de las fuentes de letras elegido por el usuario (vacío = el de fábrica). */
     private val _lyricsOrder = MutableStateFlow<List<String>>(emptyList())
     val lyricsOrder: StateFlow<List<String>> = _lyricsOrder.asStateFlow()
@@ -69,6 +73,7 @@ object Prefs {
         _haptics.value = p.getBoolean("haptics", true)
         _skipSilence.value = p.getBoolean("skipSilence", false)
         _wifiOnly.value = p.getBoolean("wifiOnly", false)
+        _crossfade.value = p.getInt("crossfade", 0)
         _lyricsOrder.value = p.getString("lyricsOrder", "").orEmpty().split(',').filter { it.isNotBlank() }
         _lyricsDisabled.value = p.getString("lyricsDisabled", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
         _lyricsAdvanced.value = p.getBoolean("lyricsAdvanced", true)
@@ -87,5 +92,6 @@ object Prefs {
     fun setHiResArt(on: Boolean) { _hiResArt.value = on; prefs?.edit()?.putBoolean("hiResArt", on)?.apply() }
     fun setHaptics(on: Boolean) { _haptics.value = on; prefs?.edit()?.putBoolean("haptics", on)?.apply() }
     fun setWifiOnly(on: Boolean) { _wifiOnly.value = on; prefs?.edit()?.putBoolean("wifiOnly", on)?.apply() }
+    fun setCrossfade(seconds: Int) { _crossfade.value = seconds; prefs?.edit()?.putInt("crossfade", seconds)?.apply() }
     fun setSkipSilence(on: Boolean) { _skipSilence.value = on; prefs?.edit()?.putBoolean("skipSilence", on)?.apply() }
 }
