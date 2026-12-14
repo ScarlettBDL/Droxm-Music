@@ -86,6 +86,13 @@ object UserLists {
         persistPlaylists()
     }
 
+    fun addAllToPlaylist(id: String, songs: List<Song>) {
+        _playlists.value = _playlists.value.map {
+            if (it.id != id) it else it.copy(songs = (it.songs + songs).distinctBy { s -> s.id })
+        }
+        persistPlaylists()
+    }
+
     fun removeFromPlaylist(id: String, songId: Long) {
         _playlists.value = _playlists.value.map {
             if (it.id != id) it else it.copy(songs = it.songs.filter { s -> s.id != songId })

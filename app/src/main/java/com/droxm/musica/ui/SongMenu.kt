@@ -28,10 +28,20 @@ class SongActions(
     val playlists: List<com.droxm.musica.data.Playlist>,
     val addToPlaylist: (com.droxm.musica.data.Playlist, Song) -> Unit,
     val createPlaylist: (name: String, first: Song?) -> Unit,
+    val playNextAll: (List<Song>) -> Unit,
+    val addAllToQueue: (List<Song>) -> Unit,
+    val savePlaylist: (name: String, songs: List<Song>) -> Unit,
+    val addAllToPlaylist: (com.droxm.musica.data.Playlist, List<Song>) -> Unit,
+    val downloadAll: (List<Song>) -> Unit,
+    /** Lleva a la búsqueda para traer playlists o álbumes. */
+    val findMore: () -> Unit,
 )
 
 /** Los temas online usan ids negativos: no están en la biblioteca del teléfono. */
 val Song.isLocal: Boolean get() = id > 0
+
+val Song.artistAndDuration: String
+    get() = if (durationMs > 0) "$artist • ${formatTime(durationMs)}" else artist
 
 /** Botón de tres puntos que abre las opciones de un tema. */
 @Composable
@@ -67,7 +77,7 @@ fun SongRow(
 ) {
     var held by remember(song.id) { mutableStateOf(false) }
     TrackRow(
-        song.artwork, song.title, song.artist,
+        song.artwork, song.title, song.artistAndDuration,
         onClick = onClick,
         onLongClick = { held = true },
         isCurrent = isCurrent,

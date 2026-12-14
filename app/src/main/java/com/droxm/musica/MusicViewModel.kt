@@ -413,6 +413,58 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun playNextAll(songs: List<Song>) {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        songs.forEach(::register)
+        if (c.mediaItemCount == 0) play(songs, 0)
+        else c.addMediaItems(c.currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
+    }
+
+    fun addAllToQueue(songs: List<Song>) {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        songs.forEach(::register)
+        if (c.mediaItemCount == 0) play(songs, 0) else c.addMediaItems(songs.map { it.toMediaItem() })
+    }
+
+    fun savePlaylist(name: String, songs: List<Song>) {
+        songs.forEach(::register)
+        UserLists.createPlaylist(name, songs)
+    }
+
+    fun addAllToPlaylist(playlist: Playlist, songs: List<Song>) {
+        songs.forEach(::register)
+        UserLists.addAllToPlaylist(playlist.id, songs)
+    }
+
+    /** Encola varias descargas; lo que ya está en el teléfono se saltea. */
+    fun downloadSongs(songs: List<Song>) {
+        val context = getApplication<Application>()
+        songs.forEach { song ->
+            val videoId = song.uri.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment ?: return@forEach
+            Downloads.enqueue(
+                context,
+                DownloadTrack(
+                    videoId = videoId,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album.takeIf { it.isNotBlank() && it != "Online" },
+                    thumbnailUrl = song.artwork.toString().ifEmpty { null },
+                ),
+            )
+        }
+        startDownloadService()
+    }
+
+    private fun startDownloadService() {
+        val context = getApplication<Application>()
+        if (!Downloads.busy()) return
+        runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        }
+    }
+
     fun loadLibrary() {
         viewModelScope.launch {
             _library.update { it.copy(loading = true, error = null) }
@@ -449,10 +501,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val context = getApplication<Application>()
         Downloads.enqueue(context, song.toDownloadTrack())
         // Si ya estaba descargada, no hay nada que mantener vivo.
-        if (!Downloads.busy()) return
-        runCatching {
-            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
-        }
+        startDownloadService()
     }
 
     fun togglePlay() {
@@ -678,8 +727,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         id = onlineId(videoId),
         title = title,
         artist = artistName,
-        album = albumName ?: "Online",
-        durationMs = 0,
+        album = album ?: "Online",
+        durationMs = durationMs,
         uri = Uri.parse("droxm-stream:///$videoId"),
         artwork = artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY,
         addedAt = 0,
@@ -689,18 +738,20 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         videoId = videoId,
         title = title,
         artist = artistName,
-        album = albumName,
+        album = album,
         thumbnailUrl = artworkUrl,
     )
 
-    /** La fila de búsqueda trae "Artista • Álbum • Duración"; se separa acá. */
+    /** La fila trae "Artista • Duración"; se separa acá. */
     private val OnlineSong.artistName: String
         get() = subtitle.split("•").firstOrNull()?.trim().orEmpty()
             .ifBlank { "YouTube Music" }
 
-    private val OnlineSong.albumName: String?
-        get() = subtitle.split("•").getOrNull(1)?.trim()
-            ?.takeIf { it.isNotEmpty() && !DURATION.matches(it) }
+    private val OnlineSong.durationMs: Long
+        get() {
+            val text = subtitle.split("•").last().trim().takeIf { DURATION.matches(it) } ?: return 0
+            return text.split(":").fold(0L) { total, part -> total * 60 + part.toLong() } * 1000
+        }
 
     private val DURATION = Regex("""\d+:\d+(?::\d+)?""")
 

@@ -19,6 +19,7 @@ data class OnlineSong(
     val title: String,
     val subtitle: String,
     val artworkUrl: String?,
+    val album: String? = null,
 )
 
 /** Búsqueda (con o sin cuenta) en la API interna de YouTube Music. No es oficial: puede cambiar sin aviso. */

@@ -80,8 +80,8 @@ object CatalogParser {
     }
 
     /**
-     * Para canciones arma "Artista • Álbum • Duración", sin el prefijo "Canción"
-     * que trae la búsqueda general.
+     * Para canciones arma "Artista • Duración", sin el prefijo "Canción" que trae la
+     * búsqueda general. El álbum no se muestra (no entra en pantalla): va aparte, en [songAlbum].
      */
     private fun songSubtitle(runs: List<JSONObject>, fallbackArtist: String = ""): String {
         fun linked(type: String) = runs.filter {
@@ -97,9 +97,12 @@ object CatalogParser {
             }
             plain.firstOrNull() ?: fallbackArtist
         }
-        val album = linked("ALBUM").firstOrNull()
-        return listOfNotNull(artist.ifEmpty { null }, album, duration).joinToString(" $SEP ")
+        return listOfNotNull(artist.ifEmpty { null }, duration).joinToString(" $SEP ")
     }
+
+    private fun songAlbum(runs: List<JSONObject>): String? = runs
+        .firstOrNull { "ALBUM" in pageType(it.obj("navigationEndpoint", "browseEndpoint")) }
+        ?.optString("text")?.ifEmpty { null }
 
     private val TYPE_WORDS = setOf("Canción", "Video", "Vídeo", "Song")
     private val EPISODE_WORDS = setOf("Episodio", "Episode")
@@ -143,7 +146,7 @@ object CatalogParser {
         if (DURATION.matches(fixed) && !subtitle.contains(fixed)) {
             subtitle = listOf(subtitle, fixed).filter { it.isNotEmpty() }.joinToString(" $SEP ")
         }
-        return CatalogItem(ItemKind.SONG, title, subtitle, image, videoId = videoId)
+        return CatalogItem(ItemKind.SONG, title, subtitle, image, videoId = videoId, album = songAlbum(rest))
     }
 
     private fun twoRowItem(card: JSONObject): CatalogItem? {
@@ -154,7 +157,10 @@ object CatalogParser {
         val endpoint = card.obj("navigationEndpoint")
         val videoId = endpoint.obj("watchEndpoint")?.optString("videoId")?.ifEmpty { null }
         if (videoId != null) {
-            return CatalogItem(ItemKind.SONG, title, songSubtitle(subtitle.runs()), image, videoId = videoId)
+            return CatalogItem(
+                ItemKind.SONG, title, songSubtitle(subtitle.runs()), image,
+                videoId = videoId, album = songAlbum(subtitle.runs()),
+            )
         }
         val browse = endpoint.obj("browseEndpoint") ?: return null
         if (isUnsupported(pageType(browse))) return null
@@ -206,6 +212,7 @@ object CatalogParser {
         val main = when {
             videoId != null -> CatalogItem(
                 ItemKind.SONG, title, songSubtitle(card.obj("subtitle").runs()), image, videoId = videoId,
+                album = songAlbum(card.obj("subtitle").runs()),
             )
             browse != null -> CatalogItem(
                 kindOf(pageType(browse)), title, card.obj("subtitle").text(), image,
@@ -294,9 +301,30 @@ object CatalogParser {
             artworkUrl = image,
             isArtist = isArtist,
             description = description,
-            tracks = trackShelf?.items.orEmpty(),
+            // En un álbum las filas no repiten el nombre: se completa con el de la página.
+            tracks = trackShelf?.items.orEmpty().map {
+                if (browseId.startsWith("MPRE")) it.copy(album = title.ifEmpty { null }) else it
+            },
             shelves = all.filter { it !== trackShelf },
+            continuation = first(contents, "musicPlaylistShelfRenderer")?.let(::nextTracks),
         )
+    }
+
+    /** El pedido de la tanda siguiente viene en una de dos formas, según la respuesta. */
+    private fun nextTracks(shelf: JSONObject): String? {
+        val items = shelf.optJSONArray("contents") ?: shelf.optJSONArray("continuationItems")
+        val last = items.objects().lastOrNull()?.obj("continuationItemRenderer")
+        return first(last, "continuationCommand")?.optString("token")?.ifEmpty { null }
+            ?: shelf.optJSONArray("continuations").objects().firstOrNull()
+                .obj("nextContinuationData")?.optString("continuation")?.ifEmpty { null }
+    }
+
+    fun moreTracks(root: JSONObject): Pair<List<CatalogItem>, String?> {
+        val block = first(root, "musicPlaylistShelfContinuation")
+            ?: first(root, "appendContinuationItemsAction")
+            ?: return emptyList<CatalogItem>() to null
+        val rows = block.optJSONArray("contents") ?: block.optJSONArray("continuationItems")
+        return rows.objects().mapNotNull { entry(it) } to nextTracks(block)
     }
 
     // ---- búsqueda -----------------------------------------------------------

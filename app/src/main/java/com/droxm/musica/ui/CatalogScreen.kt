@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.droxm.musica.Load
 import com.droxm.musica.data.CatalogPage
 import com.droxm.musica.data.ItemKind
+import com.droxm.musica.data.Song
 
 /** Página online de un artista, un álbum, una playlist o una categoría. */
 @Composable
@@ -30,19 +32,31 @@ fun CatalogScreen(
     val listState = rememberLazyListState()
     val page = state?.data
     val collapsed by rememberScrolledPast(listState, if (page?.artworkUrl == null) 40.dp else 260.dp)
+    val collection = rememberCollectionState(page?.title)
+    val songs = remember(page?.tracks) {
+        page?.tracks.orEmpty().mapNotNull { it.toOnlineSong() }.map(actions.toSong)
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
-            if (page != null) pageContent(page, actions)
+            if (page != null) pageContent(page, songs, collection, actions)
             if (page == null) item { Spacer(Modifier.statusBarsPadding().height(60.dp)) }
             loadStatus(state == null || state.loading, state?.error, onRetry)
         }
         CollapsingBar(page?.title.orEmpty(), collapsed, onBack = onBack)
+        if (collection.selecting) {
+            SelectionBar(
+                songs, collection, actions.songActions,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding()),
+            )
+        }
     }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
     page: CatalogPage,
+    songs: List<Song>,
+    collection: CollectionState,
     actions: CatalogActions,
 ) {
     // En un artista, "reproducir" usa su estante de canciones principales.
@@ -61,7 +75,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
                 page.artworkUrl, page.title, page.subtitle.ifEmpty { null }, page.detail, onCredit = null,
             )
         }
-        if (playable.isNotEmpty()) {
+        if (!page.isArtist && playable.isNotEmpty() && songs.isNotEmpty()) {
+            CollectionBar(
+                songs, page.title, false, collection, actions.songActions,
+                onPlay = { actions.play(playable, 0, page.title) },
+                onShuffle = { actions.play(playable.shuffled(), 0, page.title) },
+            )
+        } else if (playable.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -77,9 +97,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
             }
         }
     }
-    itemsIndexed(page.tracks, key = { index, track -> "$index-${track.key}" }) { _, track ->
-        CatalogRow(track, page.tracks, page.title, actions)
+    val shown = page.tracks.filter { collection.matches(it.title, it.subtitle) }
+    itemsIndexed(shown, key = { index, track -> "$index-${track.key}" }) { _, track ->
+        val song = track.toOnlineSong()
+        if (collection.selecting && song != null) {
+            SelectableRow(actions.toSong(song), track.subtitle, collection)
+        } else {
+            CatalogRow(track, page.tracks, page.title, actions)
+        }
     }
+    if (page.tracks.isNotEmpty() && shown.isEmpty()) item { Message("No hay coincidencias en esta lista.") }
     // Las páginas de "ver todo" son una sola grilla: se muestran en dos columnas.
     val only = page.shelves.singleOrNull()
     if (page.tracks.isEmpty() && only != null && only.items.none { it.kind == ItemKind.SONG }) {

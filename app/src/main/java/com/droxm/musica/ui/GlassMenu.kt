@@ -164,7 +164,7 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = M
 }
 
 @Composable
-private fun GlassRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun GlassRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)

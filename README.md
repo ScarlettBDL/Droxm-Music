@@ -5,7 +5,10 @@ Reproductor para Android (Kotlin, Compose, Media3). Android 8.0 o superior.
 ## Funciones
 
 - Biblioteca local desde MediaStore, con carátulas y búsqueda.
-- Páginas de álbum y artista con botones de reproducir y aleatorio.
+- Páginas de artista con botones de reproducir y aleatorio.
+- Playlists y álbumes con barra de acciones: agregar, aleatorio, reproducir, buscar en
+  la lista y más (reproducir después, agregar a la cola, descargar todo, por artista,
+  por álbum o eligiendo canciones).
 - Menú por canción (también manteniendo apretado) y gestos: deslizar el mini
   reproductor o la carátula cambia de tema; deslizar el mini hacia arriba lo abre.
 - Búsqueda online (catálogo de YouTube Music) y reproducción **dentro de la app**:

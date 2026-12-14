@@ -20,11 +20,12 @@ data class CatalogItem(
     /** Solo en lo que abre una página. */
     val browseId: String? = null,
     val params: String? = null,
+    val album: String? = null,
 ) {
     val key: String get() = videoId ?: "$browseId|$params|$title"
 
     fun toOnlineSong(): OnlineSong? =
-        videoId?.let { OnlineSong(it, title, subtitle, artworkUrl) }
+        videoId?.let { OnlineSong(it, title, subtitle, artworkUrl, album) }
 }
 
 data class Shelf(
@@ -57,6 +58,8 @@ data class CatalogPage(
     /** Los temas de un álbum o playlist; en artistas van como un estante más. */
     val tracks: List<CatalogItem>,
     val shelves: List<Shelf>,
+    /** Para pedir el resto de una playlist larga. */
+    val continuation: String? = null,
 )
 
 enum class SearchFilter(val label: String, val params: String?) {
@@ -173,6 +176,16 @@ object Catalog {
     suspend fun page(browseId: String, params: String?, session: Session?): CatalogPage =
         // En la biblioteca los artistas llevan el prefijo "MPLA"; la página real es la del canal.
         browseId.removePrefix("MPLA").let { id -> CatalogParser.page(browse(id, params, session, maxAgeMs = 15 * 60_000), id) }
+
+    /** La tanda siguiente de canciones de una playlist. */
+    suspend fun moreTracks(token: String, session: Session?): Pair<List<CatalogItem>, String?> {
+        val encoded = URLEncoder.encode(token, "UTF-8")
+        return CatalogParser.moreTracks(
+            call("browse?ctoken=$encoded&continuation=$encoded&type=next", session) {
+                put("continuation", token)
+            }
+        )
+    }
 
     suspend fun search(query: String, filter: SearchFilter, session: Session?): List<Shelf> {
         val response = call("search", session) {

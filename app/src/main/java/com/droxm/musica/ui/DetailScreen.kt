@@ -64,6 +64,9 @@ fun DetailScreen(
     val minutes = songs.sumOf { it.durationMs } / 60_000
     val meta = if (minutes > 0) "$count · $minutes min" else count
 
+    val collection = rememberCollectionState(detail)
+    val shown = songs.filter { collection.matches(it.title, it.artist) }
+
     val playAll = { onPlay(songs, 0, title) }
     val playShuffled = { onPlay(songs.shuffled(), 0, title) }
 
@@ -80,7 +83,13 @@ fun DetailScreen(
                             ?.let { song -> { actions.openArtist(song) } },
                     )
                 }
-                if (songs.isNotEmpty()) {
+                if (!isArtist && (songs.isNotEmpty() || detail.startsWith("pl:"))) {
+                    CollectionBar(
+                        songs, title, detail.startsWith("pl:"), collection, actions,
+                        onPlay = { if (songs.isNotEmpty()) playAll() },
+                        onShuffle = { if (songs.isNotEmpty()) playShuffled() },
+                    )
+                } else if (songs.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -100,16 +109,27 @@ fun DetailScreen(
                     }
                 }
             }
-            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                SongRow(
-                    song, song.id in favorites, actions,
-                    onClick = { onPlay(songs, index, title) },
-                    isCurrent = song.id == currentId,
-                    onRemove = onRemoveSong?.let { remove -> { remove(song) } },
-                )
+            itemsIndexed(shown, key = { _, song -> song.id }) { _, song ->
+                if (collection.selecting) {
+                    SelectableRow(song, song.artistAndDuration, collection)
+                } else {
+                    SongRow(
+                        song, song.id in favorites, actions,
+                        onClick = { onPlay(songs, songs.indexOf(song), title) },
+                        isCurrent = song.id == currentId,
+                        onRemove = onRemoveSong?.let { remove -> { remove(song) } },
+                    )
+                }
             }
+            if (songs.isNotEmpty() && shown.isEmpty()) item { Message("No hay coincidencias en esta lista.") }
         }
         CollapsingBar(title, collapsed, onBack = onBack)
+        if (collection.selecting) {
+            SelectionBar(
+                songs, collection, actions,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding()),
+            )
+        }
     }
 }
 

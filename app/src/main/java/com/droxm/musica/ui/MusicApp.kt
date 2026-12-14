@@ -189,6 +189,15 @@ fun MusicApp(vm: MusicViewModel) {
         playlists = playlists,
         addToPlaylist = vm::addToPlaylist,
         createPlaylist = vm::createPlaylist,
+        playNextAll = vm::playNextAll,
+        addAllToQueue = vm::addAllToQueue,
+        savePlaylist = vm::savePlaylist,
+        addAllToPlaylist = vm::addAllToPlaylist,
+        downloadAll = vm::downloadSongs,
+        findMore = {
+            goTo(Tab.SEARCH)
+            expanded = false
+        },
     )
     val play: (List<Song>, Int, String) -> Unit = { songs, index, from ->
         playingFrom = from

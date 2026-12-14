@@ -235,11 +235,32 @@ class CatalogStore(
                 val page = Catalog.page(id, params, session())
                 settle(listOf(page.artworkUrl) + page.tracks.take(8).map { it.artworkUrl } + artOf(page.shelves))
                 _pages.update { it + (key to Load(data = page)) }
+                loadRest(key, page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _pages.update { it + (key to Load(error = failure(e))) }
             }
+        }
+    }
+
+    /** Sigue pidiendo tandas hasta tener la playlist entera; la primera ya está en pantalla. */
+    private suspend fun loadRest(key: String, first: CatalogPage) {
+        var page = first
+        var rounds = 0
+        while (rounds++ < 50) {
+            val token = page.continuation ?: return
+            val (tracks, next) = try {
+                Catalog.moreTracks(token, session())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Queda lo que ya se cargó.
+                return
+            }
+            if (tracks.isEmpty()) return
+            page = page.copy(tracks = page.tracks + tracks, continuation = next)
+            _pages.update { it + (key to Load(data = page)) }
         }
     }
 
