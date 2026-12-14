@@ -5,10 +5,14 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 
-/** Manda los temas online por [stream] (con caché) y todo lo demás por [other]. */
+/**
+ * Manda los temas online por [stream] (con caché) y todo lo demás por [other]. Un tema online
+ * ya descargado ([local] devuelve su archivo) se lee del teléfono, sin tocar la red.
+ */
 class RoutingDataSource(
     private val stream: DataSource,
     private val other: DataSource,
+    private val local: (Uri) -> Uri?,
 ) : DataSource {
     private var active: DataSource? = null
 
@@ -18,9 +22,11 @@ class RoutingDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val target = if (dataSpec.uri.scheme == PlaybackService.STREAM_SCHEME) stream else other
+        val isStream = dataSpec.uri.scheme == PlaybackService.STREAM_SCHEME
+        val file = if (isStream) local(dataSpec.uri) else null
+        val target = if (isStream && file == null) stream else other
         active = target
-        return target.open(dataSpec)
+        return target.open(if (file == null) dataSpec else dataSpec.buildUpon().setUri(file).build())
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =

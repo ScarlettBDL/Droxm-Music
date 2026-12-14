@@ -33,7 +33,8 @@ class SongActions(
     val addAllToQueue: (List<Song>) -> Unit,
     val savePlaylist: (name: String, songs: List<Song>) -> Unit,
     val addAllToPlaylist: (com.droxm.musica.data.Playlist, List<Song>) -> Unit,
-    val downloadAll: (List<Song>) -> Unit,
+    /** Descarga [chosen]; [collection] es la lista de la que salen (null si ya es del usuario). */
+    val downloadAll: (chosen: List<Song>, collection: String?, all: List<Song>) -> Unit,
     /** Lleva a la búsqueda para traer playlists o álbumes. */
     val findMore: () -> Unit,
 )

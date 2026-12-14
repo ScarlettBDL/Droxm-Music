@@ -211,6 +211,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Downloads.init(app)
+        com.droxm.musica.data.OfflineLists.init(app)
         com.droxm.musica.data.PlayLog.init(app)
         com.droxm.musica.data.PoToken.init(app)
         com.droxm.musica.data.Solver.init(app)
@@ -440,9 +441,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         UserLists.addAllToPlaylist(playlist.id, songs)
     }
 
-    /** Encola varias descargas; lo que ya está en el teléfono se saltea. */
-    fun downloadSongs(songs: List<Song>) {
+    /**
+     * Encola varias descargas; lo que ya está en el teléfono se saltea. [collection] y [all] son
+     * la playlist o el álbum de donde salen, para poder abrirlos después en Offline.
+     */
+    fun downloadSongs(songs: List<Song>, collection: String?, all: List<Song>) {
         val context = getApplication<Application>()
+        com.droxm.musica.data.OfflineLists.remember(context, songs, collection, all)
         songs.forEach { song ->
             val videoId = song.uri.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment ?: return@forEach
             Downloads.enqueue(
@@ -479,6 +484,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     /** La lista visible pasa a ser la cola, arrancando en [index]. */
     fun play(queue: List<Song>, index: Int) {
         val c = controller ?: return
+        queue.forEach(::register)
         c.setMediaItems(queue.map { it.toMediaItem() }, index, 0L)
         c.prepare()
         c.play()
@@ -705,7 +711,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshOffline() {
         viewModelScope.launch {
             val state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.droxm.musica.data.OfflineIndex.load(getApplication())
+                val context = getApplication<Application>()
+                val cached = com.droxm.musica.data.OfflineIndex.load(context)
+                // Primero lo descargado (si el archivo sigue ahí), después lo que quedó en caché.
+                val downloaded = com.droxm.musica.data.OfflineLists.state.value.songs.filter { (videoId, _) ->
+                    Downloads.savedUri(videoId)
+                        ?.let { com.droxm.musica.download.DownloadStore.exists(context, Uri.parse(it)) } == true
+                }.values
+                cached.copy(songs = (downloaded + cached.songs).distinctBy { it.id })
             }
             _offline.value = state
             // Para que el reproductor pueda dibujar el tema actual aunque venga de acá.

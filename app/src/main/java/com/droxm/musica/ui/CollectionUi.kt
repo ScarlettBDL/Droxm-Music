@@ -110,7 +110,7 @@ fun CollectionBar(
     }
 
     if (adding) AddDialog(songs, title, ownPlaylist, actions) { adding = false }
-    if (more) MoreDialog(songs, state, actions) { more = false }
+    if (more) MoreDialog(songs, title.takeUnless { ownPlaylist }, state, actions) { more = false }
 }
 
 @Composable
@@ -187,6 +187,7 @@ private enum class MorePage { MAIN, DOWNLOAD, ARTIST, ALBUM }
 @Composable
 private fun MoreDialog(
     songs: List<Song>,
+    collection: String?,
     state: CollectionState,
     actions: SongActions,
     onDismiss: () -> Unit,
@@ -197,7 +198,7 @@ private fun MoreDialog(
 
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     fun download(list: List<Song>) {
-        actions.downloadAll(list)
+        actions.downloadAll(list, collection, songs)
         toast(if (list.size == 1) tr("Descargando 1 canción") else tr("Descargando %s canciones", list.size))
         onDismiss()
     }
@@ -288,7 +289,13 @@ fun SelectableRow(song: Song, subtitle: String, state: CollectionState) {
 
 /** Barra fija de abajo mientras se eligen canciones. */
 @Composable
-fun SelectionBar(songs: List<Song>, state: CollectionState, actions: SongActions, modifier: Modifier = Modifier) {
+fun SelectionBar(
+    songs: List<Song>,
+    collection: String?,
+    state: CollectionState,
+    actions: SongActions,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     BackHandler { state.stopSelecting() }
     val online = songs.filter { it.downloadable }.distinctBy { it.id }
@@ -309,7 +316,7 @@ fun SelectionBar(songs: List<Song>, state: CollectionState, actions: SongActions
         Spacer(Modifier.weight(1f))
         Button(
             {
-                actions.downloadAll(chosen)
+                actions.downloadAll(chosen, collection, songs)
                 Toast.makeText(context, tr("Descargando %s", chosen.size), Toast.LENGTH_SHORT).show()
                 state.stopSelecting()
             },

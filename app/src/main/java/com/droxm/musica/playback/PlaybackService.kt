@@ -37,6 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.droxm.musica.MainActivity
 import com.droxm.musica.data.AudioCache
+import com.droxm.musica.data.Downloads
+import com.droxm.musica.download.DownloadStore
 import com.droxm.musica.data.Http
 import com.droxm.musica.data.OfflineIndex
 import com.droxm.musica.data.PlayLog
@@ -79,7 +81,7 @@ class PlaybackService : MediaSessionService() {
         if (next == C.INDEX_UNSET) return
         val upcoming = player.getMediaItemAt(next)
         val uri = upcoming.localConfiguration?.uri ?: return
-        if (uri.scheme != STREAM_SCHEME) return
+        if (uri.scheme != STREAM_SCHEME || downloadedFile(uri) != null) return
         remember(upcoming)
         prefetching?.cancel()
         prefetcher.execute {
@@ -114,6 +116,7 @@ class PlaybackService : MediaSessionService() {
             StreamResolver.session = com.droxm.musica.auth.AuthStore(this).load()
         }
         OfflineIndex.init(this)
+        Downloads.init(this)
         UserLists.init(this)
         com.droxm.musica.data.Prefs.init(this)
         val attributes = AudioAttributes.Builder()
@@ -143,7 +146,9 @@ class PlaybackService : MediaSessionService() {
             .setCacheKeyFactory(KEYS)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         streamFactory = cached
-        val routed = DataSource.Factory { RoutingDataSource(cached.createDataSource(), network.createDataSource()) }
+        val routed = DataSource.Factory {
+            RoutingDataSource(cached.createDataSource(), network.createDataSource(), ::downloadedFile)
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(routed)
 
         val player = ExoPlayer.Builder(this)
@@ -253,6 +258,13 @@ class PlaybackService : MediaSessionService() {
             .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
             .build()
         active.setCustomLayout(ImmutableList.of(heart, shuffle))
+    }
+
+    /** El archivo descargado de un tema online, si sigue en el teléfono. */
+    private fun downloadedFile(uri: Uri): Uri? {
+        val videoId = uri.lastPathSegment ?: return null
+        val file = Downloads.savedUri(videoId)?.let(Uri::parse) ?: return null
+        return file.takeIf { DownloadStore.exists(this, it) }
     }
 
     /** Cambia el marcador por la URL de audio y los encabezados que exige googlevideo. */

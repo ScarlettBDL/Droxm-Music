@@ -30,6 +30,7 @@ object Detail {
     fun artist(name: String) = "artist:$name"
     fun album(song: Song) = "album:${song.artwork}"
     fun playlist(id: String) = "pl:$id"
+    fun offline(id: String) = "off:$id"
 
     /** [online]: temas de YouTube Music marcados como favoritos; [playlists]: las propias. */
     fun songs(
@@ -40,6 +41,7 @@ object Detail {
         val key = detail.substringAfter(':')
         return when (detail.substringBefore(':')) {
             "fav" -> (all + online).filter { it.id in favorites }.distinctBy { it.id }
+            "off" -> emptyList()
             "pl" -> playlists.firstOrNull { it.id == key }?.songs.orEmpty()
             "artist" -> all.filter { it.artist == key }
             "album" -> all.filter { it.artwork.toString() == key }
@@ -110,6 +112,8 @@ fun LibraryScreen(
             }
             shelfItems(online.data.orEmpty(), actions)
             loadStatus(online.loading, online.error, onRetryOnline)
+            // Sin internet no hay biblioteca online: se muestra directamente lo descargado.
+            if (online.error != null && online.data.isNullOrEmpty()) offline()
         }
     }
 }

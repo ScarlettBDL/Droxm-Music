@@ -59,6 +59,7 @@ import com.droxm.musica.MusicViewModel
 import com.droxm.musica.pageKey
 import com.droxm.musica.data.SearchFilter
 import com.droxm.musica.data.Downloads
+import com.droxm.musica.data.OfflineLists
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
@@ -129,8 +130,23 @@ fun MusicApp(vm: MusicViewModel) {
     var offlineFilter by rememberSaveable { mutableStateOf("") }
     val offlineState by vm.offline.collectAsStateWithLifecycle()
     // Se relee al abrir la pestaña y cada vez que cambia el tema (el anterior ya quedó completo).
-    LaunchedEffect(source, tab, player.currentId) {
-        if (tab == Tab.LIBRARY && source == LibrarySource.OFFLINE) vm.refreshOffline()
+    LaunchedEffect(source, tab, player.currentId, savedDownloads.size) {
+        if (tab == Tab.LIBRARY) vm.refreshOffline()
+    }
+    val offlineLists by OfflineLists.state.collectAsStateWithLifecycle()
+    // Sin conexión solo sirve lo descargado o lo que quedó entero en la caché.
+    val offlinePlaylists = remember(offlineLists, playlists, savedDownloads, offlineState) {
+        val cached = offlineState.songs.map { it.id }.toSet()
+        fun playable(song: Song) = song.isLocal || song.id in cached ||
+            song.uri.lastPathSegment in savedDownloads
+        // En las propias tiene que haber algo online: las de puros archivos ya están en Local.
+        val own = playlists.filter { list -> list.songs.any { !it.isLocal } }
+        (offlineLists.collections + own).mapNotNull { list ->
+            val songs = list.songs.filter(::playable).map { song ->
+                offlineLists.songs[song.uri.lastPathSegment]?.takeIf { !song.isLocal } ?: song
+            }
+            if (songs.isEmpty()) null else list.copy(songs = songs)
+        }
     }
     val pageStates = rememberSaveableStateHolder()
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -269,13 +285,16 @@ fun MusicApp(vm: MusicViewModel) {
                         )
                     } else {
                         val playlist = playlists.firstOrNull { route == Detail.playlist(it.id) }
+                        val saved = offlinePlaylists.firstOrNull { route == Detail.offline(it.id) }
                         DetailScreen(
                             route,
-                            Detail.songs(route, library.songs, library.favorites, onlineFavorites, playlists),
+                            saved?.songs ?: Detail.songs(route, library.songs, library.favorites, onlineFavorites, playlists),
                             library.favorites, player.currentId, padding, actions,
                             onBack = goBack, onPlay = play,
-                            titleOverride = playlist?.name,
-                            onDelete = playlist?.let { p -> { goBack(); vm.deletePlaylist(p.id) } },
+                            titleOverride = playlist?.name ?: saved?.name,
+                            onDelete = playlist?.let { p -> { goBack(); vm.deletePlaylist(p.id) } }
+                                ?: saved?.takeIf { s -> offlineLists.collections.any { it.id == s.id } }
+                                    ?.let { s -> { goBack(); OfflineLists.removeCollection(s.id) } },
                             onRemoveSong = playlist?.let { p -> { song -> vm.removeFromPlaylist(p.id, song.id) } },
                         )
                     }
@@ -305,6 +324,8 @@ fun MusicApp(vm: MusicViewModel) {
                         offline = {
                             offlineSection(
                                 offlineState, library.favorites, offlineFilter, player.currentId, actions,
+                                playlists = offlinePlaylists,
+                                onOpen = open,
                                 onFilter = { offlineFilter = it },
                                 onClear = vm::clearOffline,
                                 onPlay = play,

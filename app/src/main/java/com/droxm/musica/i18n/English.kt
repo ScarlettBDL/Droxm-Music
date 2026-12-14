@@ -505,4 +505,18 @@ internal val English: Map<String, String> = mapOf(
         "1 song in progress",
     "%s canciones en curso" to
         "%s songs in progress",
+    "No se pudo descargar 1 canción" to
+        "Couldn't download 1 song",
+    "No se pudieron descargar %s canciones" to
+        "Couldn't download %s songs",
+    "%s de %s canciones" to
+        "%s of %s songs",
+    "Quitar de Offline" to
+        "Remove from Offline",
+    "Playlists descargadas" to
+        "Downloaded playlists",
+    "Todavía no hay temas guardados. Los temas que descargás o escuchás completos quedan acá y suenan sin conexión." to
+        "No saved songs yet. Songs you download or listen to all the way through stay here and play offline.",
+    "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
+        "This deletes the audio saved while listening (%s). Downloads are kept.",
 )

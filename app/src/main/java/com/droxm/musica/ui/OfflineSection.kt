@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droxm.musica.data.OfflineIndex
+import com.droxm.musica.data.Playlist
 import com.droxm.musica.data.Song
 
 /**
@@ -28,14 +29,25 @@ fun LazyListScope.offlineSection(
     filter: String,
     currentId: Long?,
     actions: SongActions,
+    playlists: List<Playlist>,
+    onOpen: (String) -> Unit,
     onFilter: (String) -> Unit,
     onClear: () -> Unit,
     onPlay: (queue: List<Song>, index: Int, from: String) -> Unit,
 ) {
+    if (playlists.isNotEmpty()) {
+        item { SectionTitle(tr("Playlists descargadas")) }
+        items(playlists, key = { "offpl-${it.id}" }) { playlist ->
+            LocalLink(playlist.name, playlist.songs.size, playlist.songs.firstOrNull()?.artwork) {
+                onOpen(Detail.offline(playlist.id))
+            }
+        }
+        item { SectionTitle(tr("Canciones")) }
+    }
     if (state.songs.isEmpty()) {
         item {
             Message(
-                tr("Todavía no hay temas guardados. Los temas online que escuchás completos quedan acá y suenan sin conexión."),
+                tr("Todavía no hay temas guardados. Los temas que descargás o escuchás completos quedan acá y suenan sin conexión."),
             )
         }
         return
@@ -44,7 +56,7 @@ fun LazyListScope.offlineSection(
     val count = state.songs.size
     item {
         Text(
-            "${if (count == 1) tr("1 canción") else "$count canciones"} · $size",
+            "${if (count == 1) tr("1 canción") else tr("%s canciones", count)}",
             Modifier.padding(horizontal = 20.dp),
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -75,7 +87,7 @@ fun LazyListScope.offlineSection(
             AlertDialog(
                 onDismissRequest = { confirm = false },
                 title = { Text(tr("¿Vaciar Offline?")) },
-                text = { Text(tr("Se borra el audio guardado (%s). Los temas se vuelven a bajar al escucharlos.", size)) },
+                text = { Text(tr("Se borra el audio guardado al escuchar (%s). Las descargas no se tocan.", size)) },
                 confirmButton = {
                     TextButton({ confirm = false; onClear() }) { Text(tr("Vaciar")) }
                 },

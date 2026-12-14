@@ -10,6 +10,7 @@ import com.droxm.musica.download.DownloadStore
 import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.download.Downloader
 import com.droxm.musica.download.MediaTagger
+import java.io.File
 import java.util.Collections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ sealed interface DownloadState {
 object Downloads {
     private const val TAG = "Droxm"
     private const val PREFS = "downloads"
+    private const val MAX_ATTEMPTS = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<DownloadTrack>(Channel.UNLIMITED)
@@ -54,6 +56,7 @@ object Downloads {
     val saved: StateFlow<Map<String, String>> = _saved.asStateFlow()
 
     fun init(context: Context) {
+        PlayLog.init(context)
         if (appContext == null) {
             appContext = context.applicationContext
             _saved.value = readSaved(context.applicationContext)
@@ -76,6 +79,8 @@ object Downloads {
         val current = _active.value[track.videoId]
         if (current is DownloadState.Queued || current is DownloadState.Running) return
         cancelled.remove(track.videoId)
+        // Con la cola vacía empieza una tanda nueva: se olvidan los resultados de la anterior.
+        if (!busy()) _active.value = emptyMap()
         _active.update { it + (track.videoId to DownloadState.Queued) }
         queue.trySend(track)
         startWorker()
@@ -122,13 +127,20 @@ object Downloads {
         }
     }
 
+    /**
+     * Primero se baja a un archivo temporal de la app y recién cuando está entero se copia a
+     * `Music/Droxm`. Así el tipo que se le declara a MediaStore es el del audio que llegó de
+     * verdad, y un intento cortado se puede repetir desde cero.
+     */
     private suspend fun download(track: DownloadTrack) {
         val context = appContext ?: return
+        val temp = File(context.cacheDir, "download-${track.videoId}.part")
         var pending: DownloadStore.Pending? = null
         try {
             _active.update { it + (track.videoId to DownloadState.Running(0f)) }
-            val stream = StreamResolver.resolve(track.videoId)
-            if (cancelled.contains(track.videoId)) {
+            PlayLog.w("descarga", "${track.videoId} empieza")
+            val stream = fetchWithRetries(track, temp)
+            if (stream == null) {
                 _active.update { it - track.videoId }
                 return
             }
@@ -141,32 +153,19 @@ object Downloads {
                 return
             }
 
-            val destination = DownloadStore.begin(context, name, stream.mediaType)
+            // Se etiqueta antes de publicar la fila: MediaStore extrae los metadatos al dejar de
+            // estar pendiente. Si falla, se guarda igual, solo que sin etiquetas.
+            val artwork = runCatching { MediaTagger.artworkFor(context, track) }.getOrNull()
+            runCatching {
+                MediaTagger.embed(context, Uri.fromFile(temp), track, extension, lyrics = null, artwork = artwork)
+            }.onFailure { PlayLog.w("descarga", "${track.videoId} sin etiquetas: ${it.message}") }
+
+            // El último recurso de YouTube es un MP4 con video ("video/mp4"), y la colección de
+            // audio de Android lo rechaza: se guarda como audio/mp4 (el video nunca se muestra).
+            val mimeType = if (stream.isMuxed) "audio/mp4" else stream.mediaType
+            val destination = DownloadStore.begin(context, name, mimeType)
             pending = destination
-            destination.openStream().use { sink ->
-                Downloader.fetch(
-                    videoId = track.videoId,
-                    stream = stream,
-                    maxKbps = stream.kbps,
-                    requireM4a = extension == "m4a",
-                    sink = sink,
-                ) { written, total ->
-                    if (total > 0) {
-                        val fraction = (written.toFloat() / total).coerceIn(0f, 1f)
-                        _active.update { it + (track.videoId to DownloadState.Running(fraction)) }
-                    }
-                }
-            }
-            if (cancelled.contains(track.videoId)) {
-                destination.abort()
-                _active.update { it - track.videoId }
-                return
-            }
-            // Se etiqueta antes de publicar la fila: MediaStore extrae los
-            // metadatos al dejar de estar pendiente, y si no, la biblioteca
-            // mostraría el nombre del archivo en vez del título real.
-            val artwork = MediaTagger.artworkFor(context, track)
-            MediaTagger.embed(context, destination.tagUri, track, extension, lyrics = null, artwork = artwork)
+            destination.openStream().use { sink -> temp.inputStream().use { it.copyTo(sink) } }
             val uri = destination.commit()
             pending = null
             finish(context, track, uri)
@@ -177,8 +176,47 @@ object Downloads {
         } catch (e: Exception) {
             pending?.abort()
             Log.w(TAG, "no se pudo descargar ${track.videoId}: ${e.message}")
+            PlayLog.w("descarga", "${track.videoId} falló: ${e.javaClass.simpleName}: ${e.message}")
             _active.update {
                 it + (track.videoId to DownloadState.Failed(e.message ?: tr("Error de descarga")))
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** @return lo que quedó en [temp], o null si se canceló en el camino. */
+    private suspend fun fetchWithRetries(track: DownloadTrack, temp: File): ResolvedStream? {
+        var attempt = 1
+        while (true) {
+            if (cancelled.contains(track.videoId)) return null
+            // Si no se puede ni resolver, insistir no cambia nada: el error sale directo.
+            val stream = StreamResolver.resolve(track.videoId)
+            try {
+                var percent = 0
+                temp.outputStream().use { sink ->
+                    Downloader.fetch(
+                        videoId = track.videoId,
+                        stream = stream,
+                        maxKbps = stream.kbps,
+                        requireM4a = stream.extension == "m4a",
+                        sink = sink,
+                    ) { written, total ->
+                        val now = if (total > 0) (written * 100 / total).toInt().coerceIn(0, 100) else 0
+                        if (now > percent) {
+                            percent = now
+                            _active.update { it + (track.videoId to DownloadState.Running(now / 100f)) }
+                        }
+                    }
+                }
+                return if (cancelled.contains(track.videoId)) null else stream
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PlayLog.w("descarga", "${track.videoId} intento $attempt: ${e.message}")
+                if (attempt >= MAX_ATTEMPTS) throw e
+                attempt++
+                StreamResolver.forget()
             }
         }
     }
@@ -187,6 +225,12 @@ object Downloads {
         _saved.update { it + (track.videoId to uri.toString()) }
         writeSaved(context, _saved.value)
         _active.update { it + (track.videoId to DownloadState.Done) }
+        PlayLog.w("descarga", "${track.videoId} guardada")
+        // Copia propia de la carátula para que la lista offline se vea sin internet.
+        runCatching {
+            MediaTagger.cacheArtwork(context, track.thumbnailUrl)
+                ?.let { OfflineLists.setArtwork(context, track.videoId, it) }
+        }
     }
 
     private fun readSaved(context: Context): Map<String, String> =

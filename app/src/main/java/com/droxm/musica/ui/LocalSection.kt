@@ -175,7 +175,7 @@ fun LazyListScope.localSection(
 }
 
 @androidx.compose.runtime.Composable
-private fun LocalLink(title: String, count: Int, artwork: Any?, onClick: () -> Unit) {
+internal fun LocalLink(title: String, count: Int, artwork: Any?, onClick: () -> Unit) {
     TrackRow(artwork, title, if (count == 1) tr("1 canción") else tr("%s canciones", count), onClick) {
         Icon(
             Icons.Rounded.ChevronRight, null,

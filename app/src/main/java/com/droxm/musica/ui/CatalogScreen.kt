@@ -47,7 +47,7 @@ fun CatalogScreen(
         CollapsingBar(page?.title.orEmpty(), collapsed, onBack = onBack)
         if (collection.selecting) {
             SelectionBar(
-                songs, collection, actions.songActions,
+                songs, page?.title, collection, actions.songActions,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding()),
             )
         }

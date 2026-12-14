@@ -505,4 +505,18 @@ internal val Portuguese: Map<String, String> = mapOf(
         "1 música em andamento",
     "%s canciones en curso" to
         "%s músicas em andamento",
+    "No se pudo descargar 1 canción" to
+        "Não foi possível baixar 1 música",
+    "No se pudieron descargar %s canciones" to
+        "Não foi possível baixar %s músicas",
+    "%s de %s canciones" to
+        "%s de %s músicas",
+    "Quitar de Offline" to
+        "Remover do Offline",
+    "Playlists descargadas" to
+        "Playlists baixadas",
+    "Todavía no hay temas guardados. Los temas que descargás o escuchás completos quedan acá y suenan sin conexión." to
+        "Ainda não há músicas salvas. As músicas que você baixa ou ouve até o fim ficam aqui e tocam sem conexão.",
+    "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
+        "O áudio salvo ao ouvir (%s) será apagado. Os downloads são mantidos.",
 )

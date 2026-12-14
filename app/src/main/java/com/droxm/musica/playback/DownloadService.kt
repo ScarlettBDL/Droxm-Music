@@ -20,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Mantiene vivo el proceso mientras la cola de descargas se vacía. */
@@ -35,20 +35,48 @@ class DownloadService : Service() {
         createChannel()
         startForegroundWith(notification(Downloads.active.value))
         observer = scope.launch {
-            Downloads.active.collectLatest { states ->
+            Downloads.active.collect { states ->
                 if (!Downloads.busy()) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    reportFailures(states)
                     stopSelf()
-                    return@collectLatest
+                    return@collect
                 }
                 val manager = getSystemService(NotificationManager::class.java)
                 manager.notify(NOTIFICATION_ID, notification(states))
+                // Android descarta las actualizaciones muy seguidas; mientras se espera, el
+                // StateFlow junta los cambios y después entrega solo el último.
+                delay(400)
             }
         }
     }
 
+    /** Si algo quedó sin bajar, se avisa: antes la notificación desaparecía sin decir nada. */
+    private fun reportFailures(states: Map<String, DownloadState>) {
+        val failed = states.values.filterIsInstance<DownloadState.Failed>()
+        if (failed.isEmpty()) return
+        val title =
+            if (failed.size == 1) tr("No se pudo descargar 1 canción")
+            else tr("No se pudieron descargar %s canciones", failed.size)
+        val summary = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(failed.first().reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(failed.first().reason))
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(FAILED_ID, summary)
+    }
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+    )
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Downloads.init(this)
+        // Cada startForegroundService exige su startForeground, aunque la instancia ya existiera.
+        startForegroundWith(notification(Downloads.active.value))
         return START_NOT_STICKY
     }
 
@@ -74,24 +102,19 @@ class DownloadService : Service() {
     }
 
     private fun notification(states: Map<String, DownloadState>): Notification {
-        val running = states.values.filterIsInstance<DownloadState.Running>()
-        val pending = states.values.count { it is DownloadState.Queued } + running.size
-        val fraction = if (running.isEmpty()) 0.0 else running.sumOf { it.fraction.toDouble() } / running.size
-
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
+        val total = states.size
+        val finished = states.values.count { it is DownloadState.Done || it is DownloadState.Failed }
+        val running = states.values.filterIsInstance<DownloadState.Running>().sumOf { it.fraction.toDouble() }
+        // Avance de toda la tanda, no de la canción suelta.
+        val percent = if (total == 0) 0 else ((finished + running) * 100 / total).toInt().coerceIn(0, 100)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(tr("Descargando música"))
-            .setContentText(
-                if (pending == 1) tr("1 canción en curso")
-                else tr("%s canciones en curso", pending)
-            )
-            .setContentIntent(open)
+            .setContentText(tr("%s de %s canciones", finished, total))
+            .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(100, (fraction * 100).toInt().coerceIn(0, 100), running.isEmpty())
+            .setProgress(100, percent, total == 0)
             .build()
     }
 
@@ -110,5 +133,6 @@ class DownloadService : Service() {
     private companion object {
         const val CHANNEL = "downloads"
         const val NOTIFICATION_ID = 42
+        const val FAILED_ID = 43
     }
 }

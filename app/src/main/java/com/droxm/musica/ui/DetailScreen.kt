@@ -55,6 +55,8 @@ fun DetailScreen(
     val listState = rememberLazyListState()
     val isArtist = detail.startsWith("artist:")
     val isAlbum = detail.startsWith("album:")
+    // Una lista abierta desde Offline: solo se escucha, no se edita ni se vuelve a descargar.
+    val isOffline = detail.startsWith("off:")
     val collapsed by rememberScrolledPast(listState, 260.dp)
 
     // Solo los álbumes y artistas muestran a quién pertenecen.
@@ -84,7 +86,7 @@ fun DetailScreen(
                             ?.let { song -> { actions.openArtist(song) } },
                     )
                 }
-                if (!isArtist && (songs.isNotEmpty() || detail.startsWith("pl:"))) {
+                if (!isArtist && !isOffline && (songs.isNotEmpty() || detail.startsWith("pl:"))) {
                     CollectionBar(
                         songs, title, detail.startsWith("pl:"), collection, actions,
                         onPlay = { if (songs.isNotEmpty()) playAll() },
@@ -106,7 +108,7 @@ fun DetailScreen(
                     TextButton(onDelete, Modifier.padding(horizontal = 12.dp)) {
                         Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("Eliminar playlist"))
+                        Text(if (isOffline) tr("Quitar de Offline") else tr("Eliminar playlist"))
                     }
                 }
             }
@@ -127,7 +129,7 @@ fun DetailScreen(
         CollapsingBar(title, collapsed, onBack = onBack)
         if (collection.selecting) {
             SelectionBar(
-                songs, collection, actions,
+                songs, title.takeUnless { detail.startsWith("pl:") }, collection, actions,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding()),
             )
         }
