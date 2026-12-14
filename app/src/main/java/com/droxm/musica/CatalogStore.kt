@@ -2,6 +2,7 @@ package com.droxm.musica
 
 import com.droxm.musica.auth.Session
 import com.droxm.musica.data.Catalog
+import com.droxm.musica.data.CatalogItem
 import com.droxm.musica.data.CatalogPage
 import com.droxm.musica.data.ExplorePage
 import com.droxm.musica.data.SearchFilter
@@ -41,7 +42,7 @@ data class SearchState(
     val answeredQuery: String? = null,
     val error: String? = null,
     val suggestions: List<String> = emptyList(),
-    val recent: List<String> = emptyList(),
+    val recent: List<CatalogItem> = emptyList(),
 )
 
 fun pageKey(browseId: String, params: String?): String = "$browseId\n${params.orEmpty()}"
@@ -278,7 +279,6 @@ class CatalogStore(
     fun submit(query: String = _search.value.query, filter: SearchFilter = _search.value.filter) {
         suggestJob?.cancel()
         _search.update { it.copy(query = query, filter = filter, suggestions = emptyList()) }
-        remember(query)
         runSearch(debounceMs = 0)
     }
 
@@ -290,10 +290,8 @@ class CatalogStore(
 
     fun retrySearch() = runSearch(debounceMs = 0)
 
-    fun remember(query: String) {
-        val clean = query.trim()
-        if (clean.isEmpty()) return
-        val recent = (listOf(clean) + _search.value.recent.filterNot { it.equals(clean, true) }).take(8)
+    fun remember(item: CatalogItem) {
+        val recent = (listOf(item) + _search.value.recent.filterNot { it.key == item.key }).take(20)
         _search.update { it.copy(recent = recent) }
         historyStore.save(recent)
     }
@@ -303,8 +301,8 @@ class CatalogStore(
         historyStore.save(emptyList())
     }
 
-    fun forget(query: String) {
-        val recent = _search.value.recent - query
+    fun forget(item: CatalogItem) {
+        val recent = _search.value.recent.filterNot { it.key == item.key }
         _search.update { it.copy(recent = recent) }
         historyStore.save(recent)
     }

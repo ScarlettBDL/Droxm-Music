@@ -270,6 +270,26 @@ object CatalogParser {
 
     // ---- páginas ------------------------------------------------------------
 
+    private val LIST_WORDS = Regex("lista de reproducción", RegexOption.IGNORE_CASE)
+    private val VIEW_WORDS = Regex("(de )?(visualizaciones|reproducciones|vistas|views)", RegexOption.IGNORE_CASE)
+    private val HOUR_WORDS = Regex("""\s*\b(horas?|hours?)\b""", RegexOption.IGNORE_CASE)
+    private val MINUTE_WORDS = Regex("""\b(minutos?|minutes?)\b""", RegexOption.IGNORE_CASE)
+    private val YEAR = Regex("""(19|20)\d\d""")
+
+    /** Acorta la línea de datos de una página para que entre en la pantalla. */
+    fun shortDetail(detail: String): String {
+        val parts = detail.split(SEP).map { it.trim() }.filter { it.isNotEmpty() }
+        val playlist = parts.any { LIST_WORDS.containsMatchIn(it) || it.startsWith("Playlist") }
+        return parts
+            // El año de una playlist es solo el de su última edición; el de un álbum sí importa.
+            .filterNot { playlist && YEAR.matches(it) }
+            .joinToString(" $SEP ") { part ->
+                var text = part.replace(LIST_WORDS, "Playlist")
+                if (VIEW_WORDS.containsMatchIn(text)) text = text.replace(VIEW_WORDS, "vistas").replace(" K ", " k ")
+                text.replace(HOUR_WORDS, "hs").replace(MINUTE_WORDS, "min")
+            }
+    }
+
     fun page(root: JSONObject, browseId: String): CatalogPage {
         val artistHeader = first(root.obj("header"), "musicImmersiveHeaderRenderer")
             ?: first(root.obj("header"), "musicVisualHeaderRenderer")
@@ -296,8 +316,10 @@ object CatalogParser {
         return CatalogPage(
             title = title,
             subtitle = owner,
-            detail = listOf(header.obj("subtitle").text(), header.obj("secondSubtitle").text())
-                .filter { it.isNotBlank() }.joinToString(" $SEP "),
+            detail = shortDetail(
+                listOf(header.obj("subtitle").text(), header.obj("secondSubtitle").text())
+                    .filter { it.isNotBlank() }.joinToString(" $SEP "),
+            ),
             artworkUrl = image,
             isArtist = isArtist,
             description = description,

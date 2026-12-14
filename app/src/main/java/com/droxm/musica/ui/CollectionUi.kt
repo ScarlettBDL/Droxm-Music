@@ -81,12 +81,12 @@ fun CollectionBar(
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundAction(Icons.Rounded.Add, "Agregar") { adding = true }
         RoundAction(Icons.Rounded.Shuffle, "Aleatorio", onClick = onShuffle)
-        RoundAction(Icons.Rounded.PlayArrow, "Reproducir", main = true, onClick = onPlay)
+        RoundAction(Icons.Rounded.PlayArrow, "Reproducir", filled = true, onClick = onPlay)
         RoundAction(
             if (state.searching) Icons.Rounded.SearchOff else Icons.Rounded.Search,
             "Buscar en la lista",
@@ -113,16 +113,16 @@ fun CollectionBar(
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, main: Boolean = false, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, label: String, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(if (main) 68.dp else 48.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(if (main) Color.White else Color(0x24FFFFFF))
+            .background(if (filled) Color.White else Color(0x24FFFFFF))
             .clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, Modifier.size(if (main) 38.dp else 24.dp), tint = if (main) Color.Black else Color.White)
+        Icon(icon, label, Modifier.size(24.dp), tint = if (filled) Color.Black else Color.White)
     }
 }
 

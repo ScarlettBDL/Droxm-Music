@@ -173,6 +173,8 @@ fun CatalogRow(
     from: String,
     actions: CatalogActions,
     onTapped: () -> Unit = {},
+    /** Si está, el final de la fila es una X que la quita de recientes. */
+    onForget: (() -> Unit)? = null,
 ) {
     val song = item.toOnlineSong()
     var menu by remember(item.key) { mutableStateOf(false) }
@@ -193,7 +195,8 @@ fun CatalogRow(
                 corner = if (item.kind == ItemKind.ARTIST) 27.dp else 8.dp,
             )
             TitleBlock(item.title, item.subtitle, Modifier.weight(1f).padding(horizontal = 12.dp))
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onForget != null) ForgetButton(onForget)
+            else Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         TrackRow(
@@ -202,7 +205,9 @@ fun CatalogRow(
             onLongClick = { menu = true },
             isCurrent = song.videoId == actions.currentVideoId,
         ) {
-            IconButton({ menu = true }) {
+            // En recientes las opciones del tema salen manteniendo apretado.
+            if (onForget != null) ForgetButton(onForget)
+            else IconButton({ menu = true }) {
                 Icon(
                     Icons.Rounded.MoreVert, "Más opciones",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -213,6 +218,13 @@ fun CatalogRow(
                 SongSheet(full, full.id in actions.favorites, actions.songActions) { menu = false }
             }
         }
+    }
+}
+
+@Composable
+private fun ForgetButton(onClick: () -> Unit) {
+    IconButton(onClick) {
+        Icon(Icons.Rounded.Close, "Quitar de recientes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

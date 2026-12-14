@@ -50,4 +50,13 @@ class CatalogParserTest {
         assertEquals("b", tracks.single().videoId)
         assertEquals(null, next)
     }
+
+    @Test
+    fun playlistDetailIsShortened() {
+        assertEquals(
+            "Playlist • 5 k vistas • 517 Pistas • 33hs",
+            CatalogParser.shortDetail("Lista de reproducción • 2026 • 5 K Visualizaciones • 517 Pistas • 33 horas"),
+        )
+        assertEquals("Álbum • 2019 • 12 canciones • 45 min", CatalogParser.shortDetail("Álbum • 2019 • 12 canciones • 45 minutos"))
+    }
 }

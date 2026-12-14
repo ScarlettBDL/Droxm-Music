@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droxm.musica.Load
 import com.droxm.musica.SearchState
+import com.droxm.musica.data.CatalogItem
 import com.droxm.musica.data.ExplorePage
 import com.droxm.musica.data.SearchFilter
 
@@ -38,13 +39,13 @@ class SearchActions(
     val submit: (String) -> Unit,
     val setFilter: (SearchFilter) -> Unit,
     val retry: () -> Unit,
-    val remember: (String) -> Unit,
-    val forget: (String) -> Unit,
+    val remember: (CatalogItem) -> Unit,
+    val forget: (CatalogItem) -> Unit,
     val loadExplore: () -> Unit,
 )
 
 /**
- * El campo queda fijo arriba. Vacío muestra las búsquedas recientes y las categorías;
+ * El campo queda fijo arriba. Vacío muestra lo abierto hace poco y las categorías;
  * con texto, sugerencias mientras se escribe y los resultados separados por tipo.
  */
 @Composable
@@ -97,19 +98,16 @@ fun SearchScreen(
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = contentPadding) {
             if (needle.isEmpty()) {
                 if (state.recent.isNotEmpty()) {
-                    item { SectionTitle("Búsquedas recientes") }
-                    items(state.recent, key = { "recent-$it" }) { query ->
-                        QueryRow(Icons.Rounded.History, query, onClick = {
-                            dismissKeyboard()
-                            search.submit(query)
-                        }) {
-                            IconButton({ search.forget(query) }) {
-                                Icon(
-                                    Icons.Rounded.Close, "Quitar de recientes",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                    item { SectionTitle("Recientes") }
+                    items(state.recent, key = { "recent-${it.key}" }) { item ->
+                        CatalogRow(
+                            item, listOf(item), "Búsqueda", actions,
+                            onTapped = {
+                                dismissKeyboard()
+                                search.remember(item)
+                            },
+                            onForget = { search.forget(item) },
+                        )
                     }
                 }
                 explore.data?.moods?.forEach { section ->
@@ -142,10 +140,11 @@ fun SearchScreen(
                 if (shelf.title.isNotEmpty()) item { SectionTitle(shelf.title) }
                 items(shelf.items) { item ->
                     CatalogRow(
-                        item, shelf.items, "Búsqueda", actions,
+                        // Desde la búsqueda suena solo el tema tocado, sin encolar el resto.
+                        item, listOf(item), "Búsqueda", actions,
                         onTapped = {
                             dismissKeyboard()
-                            search.remember(state.query)
+                            search.remember(item)
                         },
                     )
                 }
