@@ -106,11 +106,19 @@ object CatalogParser {
         .firstOrNull { "ALBUM" in pageType(it.obj("navigationEndpoint", "browseEndpoint")) }
         ?.optString("text")?.ifEmpty { null }
 
-    private val TYPE_WORDS = setOf("Canción", "Video", "Vídeo", "Song", "Música")
-    private val EPISODE_WORDS = setOf("Episodio", "Episode", "Episódio")
-    private val VIDEO_WORDS = setOf("Video", "Vídeo")
+    // Palabras que YouTube antepone o agrega según el idioma pedido.
+    private val VIDEO_WORDS = setOf("Video", "Vídeo", "Vidéo", "वीडियो", "動画", "视频")
+    private val TYPE_WORDS = VIDEO_WORDS + setOf(
+        "Canción", "Song", "Música", "Titre", "Chanson", "Brano", "Canzone", "गाना", "Lagu", "曲", "歌曲",
+    )
+    private val EPISODE_WORDS = setOf(
+        "Episodio", "Episode", "Episódio", "Épisode", "Folge", "एपिसोड", "エピソード", "单集",
+    )
     private val COUNT = Regex(
-        """\d.*\b(plays|views|reproducciones|vistas|visualizaciones|reproduções|visualizações)$""", RegexOption.IGNORE_CASE,
+        """\d.*(\b(plays|views|reproducciones|vistas|visualizaciones|reproduções|visualizações|""" +
+            """vues|écoutes|Aufrufe|Wiedergaben|visualizzazioni|riproduzioni|ditonton|diputar)|""" +
+            """व्यू|बार देखा गया|बार चलाया गया|回視聴|回再生|次观看|次播放)$""",
+        RegexOption.IGNORE_CASE,
     )
 
     // ---- filas y tarjetas ---------------------------------------------------

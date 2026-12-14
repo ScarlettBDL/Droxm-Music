@@ -12,9 +12,15 @@ import java.util.Locale
  */
 object I18n {
     /** Código y nombre de cada idioma, tal como se ve en Ajustes. */
-    val LANGUAGES = linkedMapOf("es" to "Español", "en" to "English", "pt" to "Português")
+    val LANGUAGES = linkedMapOf(
+        "es" to "Español", "en" to "English", "pt" to "Português", "fr" to "Français", "de" to "Deutsch",
+        "it" to "Italiano", "hi" to "हिन्दी", "id" to "Bahasa Indonesia", "ja" to "日本語", "zh" to "中文（简体）",
+    )
 
-    internal val TABLES = mapOf("en" to English, "pt" to Portuguese)
+    internal val TABLES = mapOf(
+        "en" to English, "pt" to Portuguese, "fr" to French, "de" to German, "it" to Italian,
+        "hi" to Hindi, "id" to Indonesian, "ja" to Japanese, "zh" to Chinese,
+    )
 
     private var prefs: SharedPreferences? = null
 
@@ -24,7 +30,13 @@ object I18n {
 
     /** El idioma en uso. Si el del teléfono no está disponible, inglés. */
     val language: String
-        get() = choice.ifEmpty { Locale.getDefault().language.takeIf { it in LANGUAGES } ?: "en" }
+        get() = choice.ifEmpty { phoneLanguage().takeIf { it in LANGUAGES } ?: "en" }
+
+    /** El código que se le pide a YouTube: el chino necesita además la región. */
+    val youtube: String get() = if (language == "zh") "zh-CN" else language
+
+    /** Android todavía puede llamar "in" al indonesio, el código viejo. */
+    private fun phoneLanguage() = Locale.getDefault().language.let { if (it == "in") "id" else it }
 
     fun load(settings: SharedPreferences) {
         prefs = settings

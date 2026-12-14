@@ -137,7 +137,7 @@ object Catalog {
      * Los estantes de videos traen miniaturas que sube cualquiera y que no se pueden
      * revisar una por una; esos estantes no se muestran en el inicio ni en explorar.
      */
-    private val VIDEO_SHELF = Regex("v[ií]deo", RegexOption.IGNORE_CASE)
+    private val VIDEO_SHELF = Regex("v[iíé]deo|वीडियो|動画|ビデオ|视频", RegexOption.IGNORE_CASE)
 
     private fun List<Shelf>.withoutVideos() =
         if (!Prefs.hideVideos.value) this else filterNot { VIDEO_SHELF.containsMatchIn(it.title) }

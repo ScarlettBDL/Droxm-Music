@@ -74,7 +74,7 @@ object YouTubeMusic {
         val client = JSONObject()
             .put("clientName", "WEB_REMIX")
             .put("clientVersion", "1.$version.01.00")
-            .put("hl", I18n.language)
+            .put("hl", I18n.youtube)
             .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
         visitorData?.let { client.put("visitorData", it) }
         val context = JSONObject().put("client", client)
