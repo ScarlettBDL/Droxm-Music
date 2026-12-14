@@ -547,4 +547,36 @@ internal val Hindi: Map<String, String> = mapOf(
         "सिर्फ़ वाई-फ़ाई पर डाउनलोड करें",
     "Con datos móviles las descargas esperan" to
         "मोबाइल डेटा पर डाउनलोड रुके रहते हैं",
+    "No encontré canciones en ese archivo" to
+        "उस फ़ाइल में कोई गाना नहीं मिला",
+    "Playlists importadas: %s · canciones: %s" to
+        "इंपोर्ट प्लेलिस्ट: %s · गाने: %s",
+    "sin enlace: %s" to
+        "बिना लिंक: %s",
+    "Archivo guardado" to
+        "फ़ाइल सेव हुई",
+    "No se pudo guardar el archivo" to
+        "फ़ाइल सेव नहीं हो सकी",
+    "No se pudo leer el archivo" to
+        "फ़ाइल पढ़ी नहीं जा सकी",
+    "Exportar" to
+        "एक्सपोर्ट करें",
+    "Importar" to
+        "इंपोर्ट करें",
+    "JSON (copia completa)" to
+        "JSON (पूरा बैकअप)",
+    "CSV (planilla)" to
+        "CSV (स्प्रेडशीट)",
+    "TXT (texto)" to
+        "TXT (टेक्स्ट)",
+    "Renombrar playlist" to
+        "प्लेलिस्ट का नाम बदलें",
+    "Renombrar" to
+        "नाम बदलें",
+    "Listo" to
+        "हो गया",
+    "Reordenar" to
+        "क्रम बदलें",
+    "Mover al principio" to
+        "सबसे ऊपर ले जाएँ",
 )

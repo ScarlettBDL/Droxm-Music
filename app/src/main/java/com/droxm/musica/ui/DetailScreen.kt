@@ -1,6 +1,10 @@
 package com.droxm.musica.ui
 
 import com.droxm.musica.i18n.tr
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -50,6 +54,10 @@ fun DetailScreen(
     titleOverride: String? = null,
     onDelete: (() -> Unit)? = null,
     onRemoveSong: ((Song) -> Unit)? = null,
+    /** Solo en las playlists propias: la playlist y cómo cambiarla. */
+    editing: com.droxm.musica.data.Playlist? = null,
+    onRename: (String) -> Unit = {},
+    onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
 ) {
     val title = titleOverride ?: Detail.title(detail, songs)
     val listState = rememberLazyListState()
@@ -69,6 +77,19 @@ fun DetailScreen(
 
     val collection = rememberCollectionState(detail)
     val shown = songs.filter { collection.matches(it.title, it.artist) }
+    var reordering by androidx.compose.runtime.saveable.rememberSaveable(detail) { androidx.compose.runtime.mutableStateOf(false) }
+    var renaming by androidx.compose.runtime.remember(detail) { androidx.compose.runtime.mutableStateOf(false) }
+    val export = rememberPlaylistExport(listOfNotNull(editing))
+    if (renaming && editing != null) {
+        NewPlaylistDialog(
+            onCreate = { renaming = false; onRename(it) },
+            onDismiss = { renaming = false },
+            initial = editing.name,
+            title = tr("Renombrar playlist"),
+            confirm = tr("Guardar"),
+        )
+    }
+    androidx.activity.compose.BackHandler(enabled = reordering) { reordering = false }
 
     val playAll = { onPlay(songs, 0, title) }
     val playShuffled = { onPlay(songs.shuffled(), 0, title) }
@@ -102,6 +123,22 @@ fun DetailScreen(
                     }
                 }
             }
+            if (editing != null) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        TextButton({ renaming = true }) { Text(tr("Renombrar")) }
+                        if (songs.size > 1) {
+                            TextButton({ reordering = !reordering }) {
+                                Text(if (reordering) tr("Listo") else tr("Reordenar"))
+                            }
+                        }
+                        if (songs.isNotEmpty()) TextButton(export) { Text(tr("Exportar")) }
+                    }
+                }
+            }
             if (songs.isEmpty()) item { Message(tr("Esta lista está vacía.")) }
             if (onDelete != null) {
                 item {
@@ -112,8 +149,10 @@ fun DetailScreen(
                     }
                 }
             }
-            itemsIndexed(shown, key = { _, song -> song.id }) { _, song ->
-                if (collection.selecting) {
+            itemsIndexed(if (reordering) songs else shown, key = { _, song -> song.id }) { index, song ->
+                if (reordering) {
+                    ReorderRow(song, index, songs.lastIndex, onMove)
+                } else if (collection.selecting) {
                     SelectableRow(song, song.artistAndDuration, collection)
                 } else {
                     SongRow(
@@ -236,5 +275,48 @@ fun ActionPill(
         Icon(icon, null, Modifier.size(22.dp), tint = content)
         Spacer(Modifier.width(8.dp))
         Text(label, color = content, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Fila con manija para arrastrar; el botón la manda al principio sin arrastrar toda la lista. */
+@Composable
+private fun ReorderRow(song: Song, index: Int, last: Int, onMove: (from: Int, to: Int) -> Unit) {
+    var offset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var height by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    val position by androidx.compose.runtime.rememberUpdatedState(index)
+    val end by androidx.compose.runtime.rememberUpdatedState(last)
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { height = it.height }
+            .zIndex(if (offset != 0f) 1f else 0f)
+            .graphicsLayer { translationY = offset }
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Rounded.DragHandle, tr("Arrastrar para reordenar"),
+            Modifier
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            val target = (position + kotlin.math.round(offset / height).toInt()).coerceIn(0, end)
+                            offset = 0f
+                            if (target != position) move(position, target)
+                        },
+                        onDragCancel = { offset = 0f },
+                    ) { change, amount ->
+                        change.consume()
+                        offset += amount
+                    }
+                }
+                .padding(8.dp),
+        )
+        Artwork(song.artwork, Modifier.padding(start = 4.dp).size(44.dp))
+        TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
+        IconButton({ onMove(index, 0) }, enabled = index > 0) {
+            Icon(Icons.Rounded.VerticalAlignTop, tr("Mover al principio"))
+        }
     }
 }

@@ -89,13 +89,19 @@ fun AccountSheet(
 
 /** Pide el nombre de una playlist nueva. */
 @Composable
-fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
+fun NewPlaylistDialog(
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+    initial: String = "",
+    title: String = tr("Nueva playlist"),
+    confirm: String = tr("Crear"),
+) {
+    var name by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     GlassDialog(onDismiss) {
         Column(Modifier.padding(22.dp)) {
-            Text(tr("Nueva playlist"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Box(
                 Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x26FFFFFF))
                     .border(0.8.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -120,7 +126,7 @@ fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
                     Modifier.clip(CircleShape).background(if (name.isBlank()) Color(0x26FFFFFF) else Color.White)
                         .clickable(enabled = name.isNotBlank()) { onCreate(name) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
-                ) { Text(tr("Crear"), color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
+                ) { Text(confirm, color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
             }
         }
     }

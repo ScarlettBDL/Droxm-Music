@@ -547,4 +547,36 @@ internal val Japanese: Map<String, String> = mapOf(
         "Wi-Fi接続時のみダウンロード",
     "Con datos móviles las descargas esperan" to
         "モバイルデータ通信ではダウンロードを待機します",
+    "No encontré canciones en ese archivo" to
+        "そのファイルに曲が見つかりません",
+    "Playlists importadas: %s · canciones: %s" to
+        "読み込んだプレイリスト: %s · 曲: %s",
+    "sin enlace: %s" to
+        "リンクなし: %s",
+    "Archivo guardado" to
+        "ファイルを保存しました",
+    "No se pudo guardar el archivo" to
+        "ファイルを保存できませんでした",
+    "No se pudo leer el archivo" to
+        "ファイルを読み込めませんでした",
+    "Exportar" to
+        "書き出す",
+    "Importar" to
+        "読み込む",
+    "JSON (copia completa)" to
+        "JSON（完全バックアップ）",
+    "CSV (planilla)" to
+        "CSV（表計算）",
+    "TXT (texto)" to
+        "TXT（テキスト）",
+    "Renombrar playlist" to
+        "プレイリスト名を変更",
+    "Renombrar" to
+        "名前を変更",
+    "Listo" to
+        "完了",
+    "Reordenar" to
+        "並べ替え",
+    "Mover al principio" to
+        "先頭へ移動",
 )

@@ -37,6 +37,11 @@ fun LazyListScope.localSection(
     // Las playlists propias no dependen del permiso: tienen temas de cualquier origen.
     item {
         SectionTitle(tr("Mis playlists")) {
+            if (playlists.isNotEmpty()) {
+                val export = rememberPlaylistExport(playlists)
+                IconButton(export) { Icon(Icons.Rounded.FileUpload, tr("Exportar")) }
+            }
+            ImportPlaylistsButton()
             IconButton(onNewPlaylist) { Icon(Icons.Rounded.Add, tr("Nueva playlist")) }
         }
     }

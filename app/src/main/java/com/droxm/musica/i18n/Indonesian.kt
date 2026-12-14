@@ -547,4 +547,36 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Unduh hanya lewat Wi-Fi",
     "Con datos móviles las descargas esperan" to
         "Dengan data seluler, unduhan menunggu",
+    "No encontré canciones en ese archivo" to
+        "Tidak ada lagu di file itu",
+    "Playlists importadas: %s · canciones: %s" to
+        "Playlist diimpor: %s · lagu: %s",
+    "sin enlace: %s" to
+        "tanpa tautan: %s",
+    "Archivo guardado" to
+        "File disimpan",
+    "No se pudo guardar el archivo" to
+        "File tidak bisa disimpan",
+    "No se pudo leer el archivo" to
+        "File tidak bisa dibaca",
+    "Exportar" to
+        "Ekspor",
+    "Importar" to
+        "Impor",
+    "JSON (copia completa)" to
+        "JSON (cadangan lengkap)",
+    "CSV (planilla)" to
+        "CSV (spreadsheet)",
+    "TXT (texto)" to
+        "TXT (teks)",
+    "Renombrar playlist" to
+        "Ganti nama playlist",
+    "Renombrar" to
+        "Ganti nama",
+    "Listo" to
+        "Selesai",
+    "Reordenar" to
+        "Urutkan",
+    "Mover al principio" to
+        "Pindah ke atas",
 )

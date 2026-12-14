@@ -547,4 +547,36 @@ internal val French: Map<String, String> = mapOf(
         "Télécharger en Wi-Fi uniquement",
     "Con datos móviles las descargas esperan" to
         "En données mobiles, les téléchargements attendent",
+    "No encontré canciones en ese archivo" to
+        "Aucun titre trouvé dans ce fichier",
+    "Playlists importadas: %s · canciones: %s" to
+        "Playlists importées : %s · titres : %s",
+    "sin enlace: %s" to
+        "sans lien : %s",
+    "Archivo guardado" to
+        "Fichier enregistré",
+    "No se pudo guardar el archivo" to
+        "Impossible d'enregistrer le fichier",
+    "No se pudo leer el archivo" to
+        "Impossible de lire le fichier",
+    "Exportar" to
+        "Exporter",
+    "Importar" to
+        "Importer",
+    "JSON (copia completa)" to
+        "JSON (sauvegarde complète)",
+    "CSV (planilla)" to
+        "CSV (tableur)",
+    "TXT (texto)" to
+        "TXT (texte)",
+    "Renombrar playlist" to
+        "Renommer la playlist",
+    "Renombrar" to
+        "Renommer",
+    "Listo" to
+        "Terminé",
+    "Reordenar" to
+        "Réorganiser",
+    "Mover al principio" to
+        "Déplacer au début",
 )

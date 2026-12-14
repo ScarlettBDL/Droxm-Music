@@ -101,6 +101,20 @@ object UserLists {
         persistPlaylists()
     }
 
+    fun renamePlaylist(id: String, name: String) {
+        if (name.isBlank()) return
+        _playlists.value = _playlists.value.map { if (it.id == id) it.copy(name = name.trim()) else it }
+        persistPlaylists()
+    }
+
+    fun moveInPlaylist(id: String, from: Int, to: Int) {
+        _playlists.value = _playlists.value.map {
+            if (it.id != id || from !in it.songs.indices) it
+            else it.copy(songs = it.songs.toMutableList().apply { add(to.coerceIn(0, it.songs.lastIndex), removeAt(from)) })
+        }
+        persistPlaylists()
+    }
+
     fun deletePlaylist(id: String) {
         _playlists.value = _playlists.value.filter { it.id != id }
         persistPlaylists()

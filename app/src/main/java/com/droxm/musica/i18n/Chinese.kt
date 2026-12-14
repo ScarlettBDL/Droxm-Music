@@ -547,4 +547,36 @@ internal val Chinese: Map<String, String> = mapOf(
         "仅通过 Wi-Fi 下载",
     "Con datos móviles las descargas esperan" to
         "使用移动数据时下载会等待",
+    "No encontré canciones en ese archivo" to
+        "该文件中没有找到歌曲",
+    "Playlists importadas: %s · canciones: %s" to
+        "已导入播放列表：%s · 歌曲：%s",
+    "sin enlace: %s" to
+        "无链接：%s",
+    "Archivo guardado" to
+        "文件已保存",
+    "No se pudo guardar el archivo" to
+        "无法保存文件",
+    "No se pudo leer el archivo" to
+        "无法读取文件",
+    "Exportar" to
+        "导出",
+    "Importar" to
+        "导入",
+    "JSON (copia completa)" to
+        "JSON（完整备份）",
+    "CSV (planilla)" to
+        "CSV（表格）",
+    "TXT (texto)" to
+        "TXT（文本）",
+    "Renombrar playlist" to
+        "重命名播放列表",
+    "Renombrar" to
+        "重命名",
+    "Listo" to
+        "完成",
+    "Reordenar" to
+        "排序",
+    "Mover al principio" to
+        "移到顶部",
 )

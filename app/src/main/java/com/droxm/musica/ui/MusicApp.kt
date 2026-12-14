@@ -61,6 +61,7 @@ import com.droxm.musica.pageKey
 import com.droxm.musica.data.SearchFilter
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.data.OfflineLists
+import com.droxm.musica.data.UserLists
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
@@ -311,6 +312,9 @@ fun MusicApp(vm: MusicViewModel) {
                                 ?: saved?.takeIf { s -> offlineLists.collections.any { it.id == s.id } }
                                     ?.let { s -> { goBack(); OfflineLists.removeCollection(s.id) } },
                             onRemoveSong = playlist?.let { p -> { song -> vm.removeFromPlaylist(p.id, song.id) } },
+                            editing = playlist,
+                            onRename = { name -> playlist?.let { UserLists.renamePlaylist(it.id, name) } },
+                            onMove = { from, to -> playlist?.let { UserLists.moveInPlaylist(it.id, from, to) } },
                         )
                     }
                 }
