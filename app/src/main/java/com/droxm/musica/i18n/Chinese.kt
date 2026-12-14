@@ -519,4 +519,32 @@ internal val Chinese: Map<String, String> = mapOf(
         "还没有保存的歌曲。下载过或完整听过的歌曲会保存在这里，可离线播放。",
     "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
         "将删除收听时保存的音频（%s）。下载的歌曲会保留。",
+    "Esperando wifi" to
+        "等待 Wi-Fi",
+    "No se pudo borrar el archivo" to
+        "无法删除文件",
+    "Borrar descarga" to
+        "删除下载",
+    "Ya estaban descargadas" to
+        "早已下载过",
+    "En curso" to
+        "进行中",
+    "Cancelar todo" to
+        "全部取消",
+    "En cola" to
+        "排队中",
+    "Descargadas (%s)" to
+        "已下载（%s）",
+    "Borrar todas" to
+        "全部删除",
+    "Todavía no descargaste nada." to
+        "你还没有下载任何内容。",
+    "¿Borrar del teléfono?" to
+        "从手机中删除？",
+    "Ver descargas" to
+        "查看下载",
+    "Descargar solo con wifi" to
+        "仅通过 Wi-Fi 下载",
+    "Con datos móviles las descargas esperan" to
+        "使用移动数据时下载会等待",
 )

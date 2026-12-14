@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.MainActivity
 import com.droxm.musica.i18n.tr
 import android.Manifest
 import android.content.Intent
@@ -211,6 +212,7 @@ fun MusicApp(vm: MusicViewModel) {
         savePlaylist = vm::savePlaylist,
         addAllToPlaylist = vm::addAllToPlaylist,
         downloadAll = vm::downloadSongs,
+        deleteDownload = vm::deleteDownload,
         findMore = {
             goTo(Tab.SEARCH)
             expanded = false
@@ -240,6 +242,14 @@ fun MusicApp(vm: MusicViewModel) {
 
     BackHandler(enabled = !expanded && (stack.isNotEmpty() || tab != Tab.HOME)) {
         if (stack.isNotEmpty()) goBack() else goTo(Tab.HOME)
+    }
+
+    val requested by vm.route.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) {
+        requested?.let {
+            open(it)
+            vm.routeOpened()
+        }
     }
 
     CompositionLocalProvider(LocalOpenSettings provides { open(SETTINGS) }) {
@@ -274,7 +284,12 @@ fun MusicApp(vm: MusicViewModel) {
                 // Cada página guarda su propio scroll al volver.
                 pageStates.SaveableStateProvider(route) {
                     if (route == SETTINGS) {
-                        SettingsScreen(vm, account, padding, onBack = goBack, onAccount = onAccount)
+                        SettingsScreen(
+                            vm, account, padding, onBack = goBack, onAccount = onAccount,
+                            onDownloads = { open(MainActivity.ROUTE_DOWNLOADS) },
+                        )
+                    } else if (route == MainActivity.ROUTE_DOWNLOADS) {
+                        DownloadsScreen(vm, padding, onBack = goBack, onPlay = play)
                     } else if (route.startsWith(PAGE)) {
                         val key = route.removePrefix(PAGE)
                         CatalogScreen(

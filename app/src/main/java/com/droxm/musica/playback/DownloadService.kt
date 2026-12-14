@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Mantiene vivo el proceso mientras la cola de descargas se vacía. */
@@ -35,7 +36,7 @@ class DownloadService : Service() {
         createChannel()
         startForegroundWith(notification(Downloads.active.value))
         observer = scope.launch {
-            Downloads.active.collect { states ->
+            combine(Downloads.active, Downloads.waiting) { states, _ -> states }.collect { states ->
                 if (!Downloads.busy()) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     reportFailures(states)
@@ -69,9 +70,13 @@ class DownloadService : Service() {
         getSystemService(NotificationManager::class.java).notify(FAILED_ID, summary)
     }
 
-    private fun openApp(): PendingIntent = PendingIntent.getActivity(
-        this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-    )
+    private fun openApp(): PendingIntent = MainActivity.open(this, MainActivity.ROUTE_DOWNLOADS)
+
+    /** Android 15 limita cuánto puede durar este servicio: al cumplirse hay que soltarlo. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Downloads.cancelAll()
+        stopSelf()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Downloads.init(this)
@@ -110,7 +115,9 @@ class DownloadService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(tr("Descargando música"))
-            .setContentText(tr("%s de %s canciones", finished, total))
+            .setContentText(
+                if (Downloads.waiting.value) tr("Esperando wifi") else tr("%s de %s canciones", finished, total)
+            )
             .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)

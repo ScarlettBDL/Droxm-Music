@@ -519,4 +519,32 @@ internal val Japanese: Map<String, String> = mapOf(
         "保存した曲はまだありません。ダウンロードした曲や最後まで聴いた曲はここに残り、オフラインで再生できます。",
     "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
         "再生時に保存した音声（%s）を削除します。ダウンロードは残ります。",
+    "Esperando wifi" to
+        "Wi-Fiを待っています",
+    "No se pudo borrar el archivo" to
+        "ファイルを削除できませんでした",
+    "Borrar descarga" to
+        "ダウンロードを削除",
+    "Ya estaban descargadas" to
+        "すでにダウンロード済みです",
+    "En curso" to
+        "進行中",
+    "Cancelar todo" to
+        "すべてキャンセル",
+    "En cola" to
+        "待機中",
+    "Descargadas (%s)" to
+        "ダウンロード済み（%s）",
+    "Borrar todas" to
+        "すべて削除",
+    "Todavía no descargaste nada." to
+        "まだ何もダウンロードしていません。",
+    "¿Borrar del teléfono?" to
+        "端末から削除しますか？",
+    "Ver descargas" to
+        "ダウンロードを表示",
+    "Descargar solo con wifi" to
+        "Wi-Fi接続時のみダウンロード",
+    "Con datos móviles las descargas esperan" to
+        "モバイルデータ通信ではダウンロードを待機します",
 )

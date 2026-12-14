@@ -105,6 +105,7 @@ fun SettingsScreen(
     padding: PaddingValues,
     onBack: () -> Unit,
     onAccount: () -> Unit,
+    onDownloads: () -> Unit,
 ) {
     val context = LocalContext.current
     val accent by Prefs.accent.collectAsStateWithLifecycle()
@@ -341,6 +342,20 @@ fun SettingsScreen(
                     vm.catalog.clearRecent()
                     Toast.makeText(context, tr("Búsquedas borradas"), Toast.LENGTH_SHORT).show()
                 })
+            },
+        )
+
+        val wifiOnly by Prefs.wifiOnly.collectAsStateWithLifecycle()
+        Group(
+            tr("Descargas"),
+            {
+                Tile(Icons.Rounded.Download, Color(0xFF34C759), tr("Ver descargas"), null, onClick = onDownloads) { Chevron() }
+            },
+            {
+                SwitchTile(
+                    Icons.Rounded.Wifi, Color(0xFF0A84FF), tr("Descargar solo con wifi"),
+                    tr("Con datos móviles las descargas esperan"), wifiOnly, Prefs::setWifiOnly,
+                )
             },
         )
 

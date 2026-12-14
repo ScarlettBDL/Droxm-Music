@@ -1,5 +1,8 @@
 package com.droxm.musica
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +20,33 @@ class MainActivity : ComponentActivity() {
         com.droxm.musica.data.Prefs.init(applicationContext)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        if (savedInstanceState == null) handle(intent)
         setContent { MusicTheme { MusicApp(viewModel) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_ROUTE)?.let(viewModel::openRoute)
+    }
+
+    companion object {
+        const val EXTRA_ROUTE = "route"
+        const val ROUTE_DOWNLOADS = "downloads"
+
+        fun intent(context: Context, route: String?): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply { route?.let { putExtra(EXTRA_ROUTE, it) } }
+
+        /** Un PendingIntent distinto por ruta: si no, Android reutiliza el primero. */
+        fun open(context: Context, route: String?): PendingIntent = PendingIntent.getActivity(
+            context, route.hashCode(), intent(context, route),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }

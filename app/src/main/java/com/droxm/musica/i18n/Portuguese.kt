@@ -519,4 +519,32 @@ internal val Portuguese: Map<String, String> = mapOf(
         "Ainda não há músicas salvas. As músicas que você baixa ou ouve até o fim ficam aqui e tocam sem conexão.",
     "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
         "O áudio salvo ao ouvir (%s) será apagado. Os downloads são mantidos.",
+    "Esperando wifi" to
+        "Aguardando Wi-Fi",
+    "No se pudo borrar el archivo" to
+        "Não foi possível apagar o arquivo",
+    "Borrar descarga" to
+        "Apagar download",
+    "Ya estaban descargadas" to
+        "Já estavam baixadas",
+    "En curso" to
+        "Em andamento",
+    "Cancelar todo" to
+        "Cancelar tudo",
+    "En cola" to
+        "Na fila",
+    "Descargadas (%s)" to
+        "Baixadas (%s)",
+    "Borrar todas" to
+        "Apagar todas",
+    "Todavía no descargaste nada." to
+        "Você ainda não baixou nada.",
+    "¿Borrar del teléfono?" to
+        "Apagar do celular?",
+    "Ver descargas" to
+        "Ver downloads",
+    "Descargar solo con wifi" to
+        "Baixar só com Wi-Fi",
+    "Con datos móviles las descargas esperan" to
+        "Com dados móveis os downloads esperam",
 )

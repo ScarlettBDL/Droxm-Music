@@ -519,4 +519,32 @@ internal val Hindi: Map<String, String> = mapOf(
         "अभी कोई सेव गाना नहीं। डाउनलोड किए या पूरे सुने गए गाने यहाँ रहते हैं और बिना इंटरनेट बजते हैं।",
     "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
         "सुनते समय सेव हुआ ऑडियो (%s) मिट जाएगा। डाउनलोड बने रहेंगे।",
+    "Esperando wifi" to
+        "वाई-फ़ाई का इंतज़ार",
+    "No se pudo borrar el archivo" to
+        "फ़ाइल नहीं मिटाई जा सकी",
+    "Borrar descarga" to
+        "डाउनलोड मिटाएँ",
+    "Ya estaban descargadas" to
+        "पहले से डाउनलोड हैं",
+    "En curso" to
+        "जारी",
+    "Cancelar todo" to
+        "सब रद्द करें",
+    "En cola" to
+        "कतार में",
+    "Descargadas (%s)" to
+        "डाउनलोड किए गए (%s)",
+    "Borrar todas" to
+        "सब मिटाएँ",
+    "Todavía no descargaste nada." to
+        "आपने अभी कुछ डाउनलोड नहीं किया है।",
+    "¿Borrar del teléfono?" to
+        "फ़ोन से मिटाएँ?",
+    "Ver descargas" to
+        "डाउनलोड देखें",
+    "Descargar solo con wifi" to
+        "सिर्फ़ वाई-फ़ाई पर डाउनलोड करें",
+    "Con datos móviles las descargas esperan" to
+        "मोबाइल डेटा पर डाउनलोड रुके रहते हैं",
 )

@@ -144,6 +144,30 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _onlineSongs = MutableStateFlow<Map<Long, Song>>(emptyMap())
     val onlineSongs = _onlineSongs.asStateFlow()
 
+    private val _route = MutableStateFlow<String?>(null)
+
+    /** Pantalla pedida desde fuera de la app; la interfaz la abre y avisa con [routeOpened]. */
+    val route = _route.asStateFlow()
+    fun openRoute(route: String) { _route.value = route }
+    fun routeOpened() { _route.value = null }
+
+    fun deleteDownload(song: Song) {
+        val videoId = song.uri.lastPathSegment ?: return
+        viewModelScope.launch {
+            if (!Downloads.delete(getApplication(), videoId)) {
+                android.widget.Toast.makeText(
+                    getApplication(), tr("No se pudo borrar el archivo"), android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+            refreshOffline()
+        }
+    }
+
+    fun retryDownload(videoId: String) {
+        Downloads.retry(getApplication(), videoId)
+        startDownloadService()
+    }
+
     private val authStore = AuthStore(app)
     private var session: Session? = authStore.load()
     private val _account = MutableStateFlow(AccountState(name = session?.name))

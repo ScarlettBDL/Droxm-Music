@@ -519,4 +519,32 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Belum ada lagu tersimpan. Lagu yang diunduh atau didengar sampai habis tersimpan di sini dan bisa diputar offline.",
     "Se borra el audio guardado al escuchar (%s). Las descargas no se tocan." to
         "Audio yang tersimpan saat mendengarkan (%s) akan dihapus. Unduhan tetap ada.",
+    "Esperando wifi" to
+        "Menunggu Wi-Fi",
+    "No se pudo borrar el archivo" to
+        "File tidak bisa dihapus",
+    "Borrar descarga" to
+        "Hapus unduhan",
+    "Ya estaban descargadas" to
+        "Sudah diunduh sebelumnya",
+    "En curso" to
+        "Sedang berjalan",
+    "Cancelar todo" to
+        "Batalkan semua",
+    "En cola" to
+        "Dalam antrean",
+    "Descargadas (%s)" to
+        "Terunduh (%s)",
+    "Borrar todas" to
+        "Hapus semua",
+    "Todavía no descargaste nada." to
+        "Anda belum mengunduh apa pun.",
+    "¿Borrar del teléfono?" to
+        "Hapus dari ponsel?",
+    "Ver descargas" to
+        "Lihat unduhan",
+    "Descargar solo con wifi" to
+        "Unduh hanya lewat Wi-Fi",
+    "Con datos móviles las descargas esperan" to
+        "Dengan data seluler, unduhan menunggu",
 )

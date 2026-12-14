@@ -4,6 +4,7 @@ package com.droxm.musica.data
 
 import com.droxm.musica.i18n.tr
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
 import com.droxm.musica.download.DownloadStore
@@ -11,9 +12,12 @@ import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.download.Downloader
 import com.droxm.musica.download.MediaTagger
 import java.io.File
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 sealed interface DownloadState {
     data object Queued : DownloadState
@@ -45,7 +50,16 @@ object Downloads {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<DownloadTrack>(Channel.UNLIMITED)
-    private val cancelled = Collections.synchronizedSet(mutableSetOf<String>())
+    private val tracks = ConcurrentHashMap<String, DownloadTrack>()
+
+    /** La descarga en curso, para poder cortarla. */
+    @Volatile
+    private var current: Pair<String, Job>? = null
+
+    private val _waiting = MutableStateFlow(false)
+
+    /** Hay descargas frenadas porque solo se permite bajar con wifi. */
+    val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
     private var started = false
     private var appContext: Context? = null
 
@@ -57,6 +71,7 @@ object Downloads {
 
     fun init(context: Context) {
         PlayLog.init(context)
+        Prefs.init(context)
         if (appContext == null) {
             appContext = context.applicationContext
             _saved.value = readSaved(context.applicationContext)
@@ -78,7 +93,7 @@ object Downloads {
         }
         val current = _active.value[track.videoId]
         if (current is DownloadState.Queued || current is DownloadState.Running) return
-        cancelled.remove(track.videoId)
+        tracks[track.videoId] = track
         // Con la cola vacía empieza una tanda nueva: se olvidan los resultados de la anterior.
         if (!busy()) _active.value = emptyMap()
         _active.update { it + (track.videoId to DownloadState.Queued) }
@@ -86,13 +101,23 @@ object Downloads {
         startWorker()
     }
 
+    /** Los datos del tema pedido, para mostrarlo mientras se descarga. */
+    fun trackOf(videoId: String): DownloadTrack? = tracks[videoId]
+
     fun cancel(videoId: String) {
-        cancelled.add(videoId)
         _active.update { it - videoId }
+        current?.takeIf { it.first == videoId }?.second?.cancel()
     }
 
-    fun dismiss(videoId: String) {
+    fun cancelAll() {
+        _active.update { states -> states.filterValues { it is DownloadState.Done } }
+        current?.second?.cancel()
+    }
+
+    fun retry(context: Context, videoId: String) {
+        val track = tracks[videoId] ?: return
         _active.update { it - videoId }
+        enqueue(context, track)
     }
 
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
@@ -117,14 +142,34 @@ object Downloads {
             started = true
             scope.launch {
                 for (track in queue) {
-                    if (cancelled.remove(track.videoId)) {
-                        _active.update { it - track.videoId }
-                        continue
-                    }
-                    download(track)
+                    // Lo cancelado ya no figura en la lista; lo repetido ya no está en cola.
+                    if (_active.value[track.videoId] !is DownloadState.Queued) continue
+                    val job = scope.launch { download(track) }
+                    current = track.videoId to job
+                    job.join()
+                    current = null
                 }
             }
         }
+    }
+
+    private fun metered(): Boolean =
+        appContext?.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+
+    private suspend fun awaitNetwork() {
+        try {
+            while (Prefs.wifiOnly.value && metered()) {
+                _waiting.value = true
+                delay(3_000)
+            }
+        } finally {
+            _waiting.value = false
+        }
+    }
+
+    /** Cambia el estado solo si el tema sigue pedido: cancelar no lo tiene que hacer reaparecer. */
+    private fun report(videoId: String, state: DownloadState) {
+        _active.update { if (videoId in it) it + (videoId to state) else it }
     }
 
     /**
@@ -137,13 +182,10 @@ object Downloads {
         val temp = File(context.cacheDir, "download-${track.videoId}.part")
         var pending: DownloadStore.Pending? = null
         try {
-            _active.update { it + (track.videoId to DownloadState.Running(0f)) }
+            report(track.videoId, DownloadState.Running(0f))
             PlayLog.w("descarga", "${track.videoId} empieza")
             val stream = fetchWithRetries(track, temp)
-            if (stream == null) {
-                _active.update { it - track.videoId }
-                return
-            }
+            coroutineContext.ensureActive()
             val extension = stream.extension
             val name = DownloadStore.fileNameFor(track, extension)
             val already = DownloadStore.existing(context, name)
@@ -171,25 +213,21 @@ object Downloads {
             finish(context, track, uri)
         } catch (e: CancellationException) {
             pending?.abort()
-            _active.update { it - track.videoId }
             throw e
         } catch (e: Exception) {
             pending?.abort()
             Log.w(TAG, "no se pudo descargar ${track.videoId}: ${e.message}")
             PlayLog.w("descarga", "${track.videoId} falló: ${e.javaClass.simpleName}: ${e.message}")
-            _active.update {
-                it + (track.videoId to DownloadState.Failed(e.message ?: tr("Error de descarga")))
-            }
+            report(track.videoId, DownloadState.Failed(e.message ?: tr("Error de descarga")))
         } finally {
             temp.delete()
         }
     }
 
-    /** @return lo que quedó en [temp], o null si se canceló en el camino. */
-    private suspend fun fetchWithRetries(track: DownloadTrack, temp: File): ResolvedStream? {
+    private suspend fun fetchWithRetries(track: DownloadTrack, temp: File): ResolvedStream {
         var attempt = 1
         while (true) {
-            if (cancelled.contains(track.videoId)) return null
+            awaitNetwork()
             // Si no se puede ni resolver, insistir no cambia nada: el error sale directo.
             val stream = StreamResolver.resolve(track.videoId)
             try {
@@ -205,11 +243,11 @@ object Downloads {
                         val now = if (total > 0) (written * 100 / total).toInt().coerceIn(0, 100) else 0
                         if (now > percent) {
                             percent = now
-                            _active.update { it + (track.videoId to DownloadState.Running(now / 100f)) }
+                            report(track.videoId, DownloadState.Running(now / 100f))
                         }
                     }
                 }
-                return if (cancelled.contains(track.videoId)) null else stream
+                return stream
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

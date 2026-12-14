@@ -316,6 +316,19 @@ fun SongSheet(
                             context.startActivity(android.content.Intent.createChooser(send, tr("Compartir")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                     }
+                    val videoId = song.uri.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment
+                    if (videoId != null) {
+                        if (isDownloaded(videoId)) {
+                            GlassRow(Icons.Rounded.Delete, tr("Borrar descarga")) {
+                                onDismiss()
+                                actions.deleteDownload(song)
+                            }
+                        } else {
+                            GlassRow(Icons.Rounded.Download, tr("Descargar")) {
+                                done(tr("Descargando 1 canción")) { actions.downloadAll(listOf(song), null, listOf(song)) }
+                            }
+                        }
+                    }
                     if (onRemove != null) {
                         GlassRow(Icons.Rounded.RemoveCircleOutline, tr("Quitar de esta playlist")) { onDismiss(); onRemove() }
                     }

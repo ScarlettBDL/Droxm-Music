@@ -182,6 +182,16 @@ private fun AddDialog(
     }
 }
 
+/** Cuántas se van a bajar de verdad: las que ya están en el teléfono no cuentan. */
+private fun downloadMessage(list: List<Song>): String {
+    val fresh = list.count { !com.droxm.musica.data.Downloads.isSaved(it.uri.lastPathSegment.orEmpty()) }
+    return when (fresh) {
+        0 -> tr("Ya estaban descargadas")
+        1 -> tr("Descargando 1 canción")
+        else -> tr("Descargando %s canciones", fresh)
+    }
+}
+
 private enum class MorePage { MAIN, DOWNLOAD, ARTIST, ALBUM }
 
 @Composable
@@ -198,8 +208,9 @@ private fun MoreDialog(
 
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     fun download(list: List<Song>) {
+        val message = downloadMessage(list)
         actions.downloadAll(list, collection, songs)
-        toast(if (list.size == 1) tr("Descargando 1 canción") else tr("Descargando %s canciones", list.size))
+        toast(message)
         onDismiss()
     }
 
@@ -316,8 +327,9 @@ fun SelectionBar(
         Spacer(Modifier.weight(1f))
         Button(
             {
+                val message = downloadMessage(chosen)
                 actions.downloadAll(chosen, collection, songs)
-                Toast.makeText(context, tr("Descargando %s", chosen.size), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 state.stopSelecting()
             },
             enabled = chosen.isNotEmpty(),

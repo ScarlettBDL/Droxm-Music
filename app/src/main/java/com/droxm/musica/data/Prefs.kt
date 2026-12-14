@@ -45,6 +45,9 @@ object Prefs {
     private val _skipSilence = MutableStateFlow(false)
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
 
+    private val _wifiOnly = MutableStateFlow(false)
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
     /** Orden de las fuentes de letras elegido por el usuario (vacío = el de fábrica). */
     private val _lyricsOrder = MutableStateFlow<List<String>>(emptyList())
     val lyricsOrder: StateFlow<List<String>> = _lyricsOrder.asStateFlow()
@@ -65,6 +68,7 @@ object Prefs {
         _hiResArt.value = p.getBoolean("hiResArt", true)
         _haptics.value = p.getBoolean("haptics", true)
         _skipSilence.value = p.getBoolean("skipSilence", false)
+        _wifiOnly.value = p.getBoolean("wifiOnly", false)
         _lyricsOrder.value = p.getString("lyricsOrder", "").orEmpty().split(',').filter { it.isNotBlank() }
         _lyricsDisabled.value = p.getString("lyricsDisabled", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
         _lyricsAdvanced.value = p.getBoolean("lyricsAdvanced", true)
@@ -82,5 +86,6 @@ object Prefs {
     fun setHideVideos(on: Boolean) { _hideVideos.value = on; prefs?.edit()?.putBoolean("hideVideos", on)?.apply() }
     fun setHiResArt(on: Boolean) { _hiResArt.value = on; prefs?.edit()?.putBoolean("hiResArt", on)?.apply() }
     fun setHaptics(on: Boolean) { _haptics.value = on; prefs?.edit()?.putBoolean("haptics", on)?.apply() }
+    fun setWifiOnly(on: Boolean) { _wifiOnly.value = on; prefs?.edit()?.putBoolean("wifiOnly", on)?.apply() }
     fun setSkipSilence(on: Boolean) { _skipSilence.value = on; prefs?.edit()?.putBoolean("skipSilence", on)?.apply() }
 }
