@@ -585,4 +585,16 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Menyatukan akhir tiap lagu dengan lagu berikutnya",
     "Desactivado" to
         "Mati",
+    "Tocá para abrir" to
+        "Ketuk untuk membuka",
+    "Playlist eliminada" to
+        "Playlist dihapus",
+    "Elegí una playlist" to
+        "Pilih playlist",
+    "Primero creá una playlist en la app." to
+        "Buat playlist di aplikasi terlebih dahulu.",
+    "Tu launcher no permite accesos directos" to
+        "Launcher Anda tidak mengizinkan pintasan",
+    "Al inicio" to
+        "Ke layar utama",
 )

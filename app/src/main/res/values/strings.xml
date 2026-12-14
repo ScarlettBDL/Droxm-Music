@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Droxm Music</string>
+    <string name="widget_player">Reproductor</string>
+    <string name="widget_playlist">Playlist favorita</string>
 </resources>

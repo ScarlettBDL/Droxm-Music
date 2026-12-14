@@ -1,6 +1,8 @@
 package com.droxm.musica.ui
 
 import com.droxm.musica.i18n.tr
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +81,8 @@ fun DetailScreen(
     val shown = songs.filter { collection.matches(it.title, it.artist) }
     var reordering by androidx.compose.runtime.saveable.rememberSaveable(detail) { androidx.compose.runtime.mutableStateOf(false) }
     var renaming by androidx.compose.runtime.remember(detail) { androidx.compose.runtime.mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val export = rememberPlaylistExport(listOfNotNull(editing))
     if (renaming && editing != null) {
         NewPlaylistDialog(
@@ -126,7 +130,9 @@ fun DetailScreen(
             if (editing != null) {
                 item {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         TextButton({ renaming = true }) { Text(tr("Renombrar")) }
@@ -136,6 +142,16 @@ fun DetailScreen(
                             }
                         }
                         if (songs.isNotEmpty()) TextButton(export) { Text(tr("Exportar")) }
+                        TextButton({
+                            scope.launch {
+                                if (!com.droxm.musica.widget.pinPlaylist(context, editing)) {
+                                    android.widget.Toast.makeText(
+                                        context, tr("Tu launcher no permite accesos directos"),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }) { Text(tr("Al inicio")) }
                     }
                 }
             }

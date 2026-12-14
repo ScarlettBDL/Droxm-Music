@@ -4,6 +4,7 @@ import com.droxm.musica.i18n.tr
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -159,6 +160,21 @@ fun songFromJson(o: JSONObject) = Song(
     artwork = o.optString("art").takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY,
     addedAt = o.optLong("added"),
 )
+
+/** El tema como lo espera el reproductor. */
+fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(id.toString())
+    .setUri(uri)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setArtworkUri(artwork)
+            .build()
+    )
+    .build()
 
 /** El tema que está en un [MediaItem] de la cola, con todo lo necesario para volver a armarlo. */
 fun MediaItem.toSong(): Song? {

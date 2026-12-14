@@ -585,4 +585,16 @@ internal val Italian: Map<String, String> = mapOf(
         "Sfuma la fine di ogni brano nel successivo",
     "Desactivado" to
         "Disattivato",
+    "Tocá para abrir" to
+        "Tocca per aprire",
+    "Playlist eliminada" to
+        "Playlist eliminata",
+    "Elegí una playlist" to
+        "Scegli una playlist",
+    "Primero creá una playlist en la app." to
+        "Prima crea una playlist nell'app.",
+    "Tu launcher no permite accesos directos" to
+        "Il tuo launcher non permette scorciatoie",
+    "Al inicio" to
+        "Nella Home",
 )

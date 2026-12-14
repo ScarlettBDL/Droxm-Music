@@ -585,4 +585,16 @@ internal val Japanese: Map<String, String> = mapOf(
         "曲の終わりを次の曲に重ねます",
     "Desactivado" to
         "オフ",
+    "Tocá para abrir" to
+        "タップして開く",
+    "Playlist eliminada" to
+        "削除されたプレイリスト",
+    "Elegí una playlist" to
+        "プレイリストを選択",
+    "Primero creá una playlist en la app." to
+        "先にアプリでプレイリストを作成してください。",
+    "Tu launcher no permite accesos directos" to
+        "お使いのランチャーはショートカットに対応していません",
+    "Al inicio" to
+        "ホームに追加",
 )

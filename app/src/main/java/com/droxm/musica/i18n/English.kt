@@ -585,4 +585,16 @@ internal val English: Map<String, String> = mapOf(
         "Blends the end of each song into the next",
     "Desactivado" to
         "Off",
+    "Tocá para abrir" to
+        "Tap to open",
+    "Playlist eliminada" to
+        "Playlist deleted",
+    "Elegí una playlist" to
+        "Choose a playlist",
+    "Primero creá una playlist en la app." to
+        "Create a playlist in the app first.",
+    "Tu launcher no permite accesos directos" to
+        "Your launcher doesn't allow shortcuts",
+    "Al inicio" to
+        "Add to Home",
 )

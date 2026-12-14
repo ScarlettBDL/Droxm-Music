@@ -585,4 +585,16 @@ internal val Portuguese: Map<String, String> = mapOf(
         "Mistura o final de cada música com a próxima",
     "Desactivado" to
         "Desativado",
+    "Tocá para abrir" to
+        "Toque para abrir",
+    "Playlist eliminada" to
+        "Playlist excluída",
+    "Elegí una playlist" to
+        "Escolha uma playlist",
+    "Primero creá una playlist en la app." to
+        "Primeiro crie uma playlist no app.",
+    "Tu launcher no permite accesos directos" to
+        "Seu launcher não permite atalhos",
+    "Al inicio" to
+        "Na tela inicial",
 )

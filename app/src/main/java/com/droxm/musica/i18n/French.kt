@@ -585,4 +585,16 @@ internal val French: Map<String, String> = mapOf(
         "Enchaîne la fin de chaque titre avec le suivant",
     "Desactivado" to
         "Désactivé",
+    "Tocá para abrir" to
+        "Touchez pour ouvrir",
+    "Playlist eliminada" to
+        "Playlist supprimée",
+    "Elegí una playlist" to
+        "Choisissez une playlist",
+    "Primero creá una playlist en la app." to
+        "Créez d'abord une playlist dans l'application.",
+    "Tu launcher no permite accesos directos" to
+        "Votre lanceur n'autorise pas les raccourcis",
+    "Al inicio" to
+        "Sur l'accueil",
 )

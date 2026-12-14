@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player">Reprodutor</string>
+    <string name="widget_playlist">Atalho de playlist</string>
+</resources>

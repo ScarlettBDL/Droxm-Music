@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player">Lecteur</string>
+    <string name="widget_playlist">Raccourci de playlist</string>
+</resources>

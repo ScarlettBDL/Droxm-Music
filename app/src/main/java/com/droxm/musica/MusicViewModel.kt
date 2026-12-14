@@ -27,6 +27,7 @@ import com.droxm.musica.data.lyrics.LyricsTrack
 import com.droxm.musica.data.Playlist
 import com.droxm.musica.data.UserLists
 import com.droxm.musica.data.toSong
+import com.droxm.musica.data.toMediaItem
 import com.droxm.musica.data.History
 import com.droxm.musica.data.SearchHistory
 import com.droxm.musica.data.OnlineSong
@@ -227,6 +228,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Los widgets de playlist siguen los cambios de nombre, carátula o borrado.
+        viewModelScope.launch {
+            UserLists.playlists.collect { com.droxm.musica.widget.PlaylistWidget.updateAll(app) }
+        }
+    }
+
+    init {
         Catalog.init(app.cacheDir)
         // El inicio y explorar arrancan a cargar apenas se abre la app.
         catalog.loadHome()
@@ -280,7 +288,11 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Si el reproductor arrancó vacío, vuelve a poner lo último que sonaba, en pausa. */
     private fun restoreQueue(c: MediaController) {
-        if (c.mediaItemCount > 0) return
+        if (c.mediaItemCount > 0) {
+            // Ya sonaba (por ejemplo, desde un widget): se anotan los temas para poder dibujarlos.
+            (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).toSong() }.forEach(::register)
+            return
+        }
         val saved = memory.load() ?: return
         _onlineSongs.update { known -> known + saved.songs.associateBy { it.id } }
         c.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index, saved.positionMs)
@@ -803,18 +815,4 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Id negativo y estable: distingue los temas online de los locales de MediaStore. */
     private fun onlineId(videoId: String): Long = com.droxm.musica.data.OfflineIndex.songId(videoId)
-
-    private fun Song.toMediaItem() = MediaItem.Builder()
-        .setMediaId(id.toString())
-        .setUri(uri)
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setArtworkUri(artwork)
-                .build()
-        )
-        .build()
 }

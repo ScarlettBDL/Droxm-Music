@@ -585,4 +585,16 @@ internal val German: Map<String, String> = mapOf(
         "Blendet das Ende jedes Titels in den nächsten über",
     "Desactivado" to
         "Aus",
+    "Tocá para abrir" to
+        "Zum Öffnen tippen",
+    "Playlist eliminada" to
+        "Playlist gelöscht",
+    "Elegí una playlist" to
+        "Wähle eine Playlist",
+    "Primero creá una playlist en la app." to
+        "Erstelle zuerst eine Playlist in der App.",
+    "Tu launcher no permite accesos directos" to
+        "Dein Launcher erlaubt keine Verknüpfungen",
+    "Al inicio" to
+        "Zum Startbildschirm",
 )

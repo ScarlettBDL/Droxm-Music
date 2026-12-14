@@ -36,6 +36,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.droxm.musica.MainActivity
+import com.droxm.musica.widget.PlayerWidget
 import com.droxm.musica.data.AudioCache
 import com.droxm.musica.data.Downloads
 import com.droxm.musica.download.DownloadStore
@@ -181,6 +182,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 PlayLog.w("player", "quiere sonar=$playWhenReady motivo=$reason")
+                updateWidget(player)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -225,6 +227,7 @@ class PlaybackService : MediaSessionService() {
                 remember(item)
                 prefetchNext(player)
                 refreshButtons()
+                updateWidget(player)
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshButtons()
@@ -255,6 +258,14 @@ class PlaybackService : MediaSessionService() {
         refreshButtons()
         // El corazón de la notificación sigue a los favoritos aunque se cambien desde la app.
         scope.launch { UserLists.favorites.collect { refreshButtons() } }
+    }
+
+    private fun updateWidget(player: Player) {
+        val meta = player.currentMediaItem?.mediaMetadata ?: return
+        PlayerWidget.show(
+            this, meta.title?.toString().orEmpty(), meta.artist?.toString().orEmpty(),
+            meta.artworkUri, player.playWhenReady,
+        )
     }
 
     /** Corazón y aleatorio junto a los controles de la notificación. */
@@ -365,6 +376,7 @@ class PlaybackService : MediaSessionService() {
         com.droxm.musica.data.MemLog.log(this, "memoria al destruir")
         memoryJob?.cancel()
         crossfader?.stop()
+        PlayerWidget.paused(this)
         PlayLog.w("servicio", "destruido (sonando=${session?.player?.isPlaying})")
         session?.run {
             player.release()

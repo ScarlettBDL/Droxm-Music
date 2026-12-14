@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player">プレーヤー</string>
+    <string name="widget_playlist">プレイリストのショートカット</string>
+</resources>

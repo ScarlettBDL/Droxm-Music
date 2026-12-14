@@ -585,4 +585,16 @@ internal val Hindi: Map<String, String> = mapOf(
         "हर गाने के अंत को अगले से मिलाता है",
     "Desactivado" to
         "बंद",
+    "Tocá para abrir" to
+        "खोलने के लिए टैप करें",
+    "Playlist eliminada" to
+        "प्लेलिस्ट मिट गई",
+    "Elegí una playlist" to
+        "प्लेलिस्ट चुनें",
+    "Primero creá una playlist en la app." to
+        "पहले ऐप में एक प्लेलिस्ट बनाएँ।",
+    "Tu launcher no permite accesos directos" to
+        "आपका लॉन्चर शॉर्टकट की अनुमति नहीं देता",
+    "Al inicio" to
+        "होम पर जोड़ें",
 )

@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player">Lettore</string>
+    <string name="widget_playlist">Scorciatoia playlist</string>
+</resources>

@@ -585,4 +585,16 @@ internal val Chinese: Map<String, String> = mapOf(
         "将每首歌的结尾与下一首融合",
     "Desactivado" to
         "关闭",
+    "Tocá para abrir" to
+        "点按打开",
+    "Playlist eliminada" to
+        "播放列表已删除",
+    "Elegí una playlist" to
+        "选择播放列表",
+    "Primero creá una playlist en la app." to
+        "请先在应用中创建播放列表。",
+    "Tu launcher no permite accesos directos" to
+        "你的启动器不支持快捷方式",
+    "Al inicio" to
+        "添加到桌面",
 )

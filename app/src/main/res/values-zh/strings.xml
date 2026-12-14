@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player">播放器</string>
+    <string name="widget_playlist">播放列表快捷方式</string>
+</resources>
