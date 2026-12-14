@@ -272,7 +272,10 @@ private fun MoreDialog(
 @Composable
 fun SelectableRow(song: Song, subtitle: String, state: CollectionState) {
     val enabled = song.downloadable
-    TrackRow(song.artwork, song.title, subtitle, onClick = { if (enabled) state.toggle(song.id) }) {
+    TrackRow(
+        song.artwork, song.title, subtitle, onClick = { if (enabled) state.toggle(song.id) },
+        downloaded = isDownloaded(song.uri.takeIf { enabled }?.lastPathSegment),
+    ) {
         Checkbox(
             checked = song.id in state.selected,
             onCheckedChange = { state.toggle(song.id) },

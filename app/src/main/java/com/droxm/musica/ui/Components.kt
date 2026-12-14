@@ -1,5 +1,7 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.data.Downloads
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +72,7 @@ fun TitleBlock(
     subtitle: String,
     modifier: Modifier = Modifier,
     highlight: Boolean = false,
+    downloaded: Boolean = false,
 ) {
     Column(modifier) {
         Text(
@@ -81,14 +84,31 @@ fun TitleBlock(
             color = if (highlight) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
         )
-        Text(
-            subtitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Va antes del artista para que no lo tape el recorte de un nombre largo.
+            if (downloaded) {
+                Icon(
+                    Icons.Rounded.CheckCircle, "Descargada",
+                    Modifier.padding(end = 5.dp).size(15.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+}
+
+/** Si el tema de YouTube Music ya se bajó a la carpeta Droxm. */
+@Composable
+fun isDownloaded(videoId: String?): Boolean {
+    val saved by Downloads.saved.collectAsStateWithLifecycle()
+    return videoId != null && videoId in saved
 }
 
 /** Fila de lista: carátula, textos y un elemento opcional al final. */
@@ -102,6 +122,7 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     isCurrent: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    downloaded: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -115,7 +136,7 @@ fun TrackRow(
             Artwork(artwork, Modifier.size(50.dp))
             if (isCurrent) NowPlayingBadge(Modifier.size(28.dp))
         }
-        TitleBlock(title, subtitle, Modifier.weight(1f).padding(horizontal = 12.dp), isCurrent)
+        TitleBlock(title, subtitle, Modifier.weight(1f).padding(horizontal = 12.dp), isCurrent, downloaded)
         trailing()
     }
 }

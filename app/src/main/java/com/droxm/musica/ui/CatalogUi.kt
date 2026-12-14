@@ -204,6 +204,7 @@ fun CatalogRow(
             onClick = onClick,
             onLongClick = { menu = true },
             isCurrent = song.videoId == actions.currentVideoId,
+            downloaded = isDownloaded(song.videoId),
         ) {
             // En recientes las opciones del tema salen manteniendo apretado.
             if (onForget != null) ForgetButton(onForget)

@@ -81,6 +81,7 @@ fun SongRow(
         onClick = onClick,
         onLongClick = { held = true },
         isCurrent = isCurrent,
+        downloaded = isDownloaded(song.uri.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment),
     ) { SongMenu(song, isFavorite, actions, onRemove = onRemove) }
     if (held) SongSheet(song, isFavorite, actions, onRemove) { held = false }
 }
