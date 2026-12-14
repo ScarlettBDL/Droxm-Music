@@ -218,6 +218,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             if (_sleep.value.afterTrack && events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 player.pause()
                 _sleep.value = SleepState()
+                com.droxm.musica.playback.Crossfader.hold = false
             }
             if (events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
@@ -626,6 +627,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSleep(minutes: Int?, afterTrack: Boolean = false) {
+        com.droxm.musica.playback.Crossfader.hold = afterTrack
         sleepJob?.cancel()
         when {
             afterTrack -> _sleep.value = SleepState(afterTrack = true)

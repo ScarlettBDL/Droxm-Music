@@ -52,7 +52,7 @@ class Crossfader(
         val length = seconds() * 1000L
         val item = player.currentMediaItem
         val duration = player.duration
-        if (length <= 0 || item == null || duration == C.TIME_UNSET || duration < length * 3 ||
+        if (hold || length <= 0 || item == null || duration == C.TIME_UNSET || duration < length * 3 ||
             !player.isPlaying || player.repeatMode == Player.REPEAT_MODE_ONE || !player.hasNextMediaItem()
         ) {
             release()
@@ -127,11 +127,16 @@ class Crossfader(
         tailItem = null
     }
 
-    private companion object {
+    companion object {
+        /** El temporizador "al terminar la canción" necesita oírla entera: no se funde. */
+        @Volatile
+        var hold = false
+
+
         /** Cuánto antes del fundido se prepara el segundo reproductor. */
-        const val PREPARE_MS = 6_000L
+        private const val PREPARE_MS = 6_000L
 
         /** Si ya se pasó por más de esto del punto de inicio, no se funde. */
-        const val LATE_MS = 1_500L
+        private const val LATE_MS = 1_500L
     }
 }
