@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -84,24 +85,24 @@ fun CollectionBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundAction(Icons.Rounded.Add, "Agregar") { adding = true }
-        RoundAction(Icons.Rounded.Shuffle, "Aleatorio", onClick = onShuffle)
-        RoundAction(Icons.Rounded.PlayArrow, "Reproducir", filled = true, onClick = onPlay)
+        RoundAction(Icons.Rounded.Add, tr("Agregar")) { adding = true }
+        RoundAction(Icons.Rounded.Shuffle, tr("Aleatorio"), onClick = onShuffle)
+        RoundAction(Icons.Rounded.PlayArrow, tr("Reproducir"), filled = true, onClick = onPlay)
         RoundAction(
             if (state.searching) Icons.Rounded.SearchOff else Icons.Rounded.Search,
-            "Buscar en la lista",
+            tr("Buscar en la lista"),
         ) { state.toggleSearch() }
-        RoundAction(Icons.Rounded.MoreHoriz, "Más opciones") { more = true }
+        RoundAction(Icons.Rounded.MoreHoriz, tr("Más opciones")) { more = true }
     }
     if (state.searching) {
         OutlinedTextField(
             state.query, { state.query = it },
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
-            placeholder = { Text("Buscar en esta lista") },
+            placeholder = { Text(tr("Buscar en esta lista")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {
-                    IconButton({ state.query = "" }) { Icon(Icons.Rounded.Close, "Borrar") }
+                    IconButton({ state.query = "" }) { Icon(Icons.Rounded.Close, tr("Borrar")) }
                 }
             },
             singleLine = true,
@@ -133,7 +134,7 @@ private fun DialogTitle(text: String, onBack: (() -> Unit)? = null) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onBack) { Icon(Icons.Rounded.ChevronLeft, "Volver") }
+            IconButton(onBack) { Icon(Icons.Rounded.ChevronLeft, tr("Volver")) }
         }
         Text(text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
@@ -153,27 +154,27 @@ private fun AddDialog(
         onDismiss()
     }
     GlassDialog(onDismiss) {
-        DialogTitle("Agregar")
+        DialogTitle(tr("Agregar"))
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
             if (ownPlaylist) {
-                GlassRow(Icons.Rounded.Search, "Buscar playlists y álbumes") {
+                GlassRow(Icons.Rounded.Search, tr("Buscar playlists y álbumes")) {
                     onDismiss()
                     actions.findMore()
                 }
                 Text(
-                    "Abrí la playlist o el álbum que quieras y tocá + para sumarlo acá.",
+                    tr("Abrí la playlist o el álbum que quieras y tocá + para sumarlo acá."),
                     Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                     fontSize = 13.sp, color = Color(0x99FFFFFF),
                 )
             } else {
-                GlassRow(Icons.Rounded.LibraryAdd, "Guardar en mis playlists") {
+                GlassRow(Icons.Rounded.LibraryAdd, tr("Guardar en mis playlists")) {
                     actions.savePlaylist(title, songs)
-                    done("Guardada en Biblioteca > Local")
+                    done(tr("Guardada en Biblioteca > Local"))
                 }
                 actions.playlists.forEach { playlist ->
-                    GlassRow(Icons.AutoMirrored.Rounded.QueueMusic, "Sumar a ${playlist.name}") {
+                    GlassRow(Icons.AutoMirrored.Rounded.QueueMusic, tr("Sumar a %s", playlist.name)) {
                         actions.addAllToPlaylist(playlist, songs)
-                        done("Agregadas a ${playlist.name}")
+                        done(tr("Agregadas a %s", playlist.name))
                     }
                 }
             }
@@ -197,7 +198,7 @@ private fun MoreDialog(
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     fun download(list: List<Song>) {
         actions.downloadAll(list)
-        toast(if (list.size == 1) "Descargando 1 canción" else "Descargando ${list.size} canciones")
+        toast(if (list.size == 1) tr("Descargando 1 canción") else tr("Descargando %s canciones", list.size))
         onDismiss()
     }
 
@@ -206,33 +207,33 @@ private fun MoreDialog(
             page = if (page == MorePage.DOWNLOAD) MorePage.MAIN else MorePage.DOWNLOAD
         }
         when (page) {
-            MorePage.MAIN -> DialogTitle("Opciones")
-            MorePage.DOWNLOAD -> DialogTitle("Descargar") { page = MorePage.MAIN }
-            MorePage.ARTIST -> DialogTitle("De un artista") { page = MorePage.DOWNLOAD }
-            MorePage.ALBUM -> DialogTitle("De un álbum") { page = MorePage.DOWNLOAD }
+            MorePage.MAIN -> DialogTitle(tr("Opciones"))
+            MorePage.DOWNLOAD -> DialogTitle(tr("Descargar")) { page = MorePage.MAIN }
+            MorePage.ARTIST -> DialogTitle(tr("De un artista")) { page = MorePage.DOWNLOAD }
+            MorePage.ALBUM -> DialogTitle(tr("De un álbum")) { page = MorePage.DOWNLOAD }
         }
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
             when (page) {
                 MorePage.MAIN -> {
-                    GlassRow(Icons.AutoMirrored.Rounded.PlaylistPlay, "Reproducir después") {
+                    GlassRow(Icons.AutoMirrored.Rounded.PlaylistPlay, tr("Reproducir después")) {
                         actions.playNextAll(songs)
-                        toast("Suenan a continuación")
+                        toast(tr("Suenan a continuación"))
                         onDismiss()
                     }
-                    GlassRow(Icons.AutoMirrored.Rounded.QueueMusic, "Agregar a la cola") {
+                    GlassRow(Icons.AutoMirrored.Rounded.QueueMusic, tr("Agregar a la cola")) {
                         actions.addAllToQueue(songs)
-                        toast("Agregadas a la cola")
+                        toast(tr("Agregadas a la cola"))
                         onDismiss()
                     }
                     if (online.isNotEmpty()) {
-                        GlassRow(Icons.Rounded.Download, "Descargar") { page = MorePage.DOWNLOAD }
+                        GlassRow(Icons.Rounded.Download, tr("Descargar")) { page = MorePage.DOWNLOAD }
                     }
                 }
                 MorePage.DOWNLOAD -> {
-                    GlassRow(Icons.Rounded.Download, "Todas las canciones (${online.size})") { download(online) }
-                    GlassRow(Icons.Rounded.Person, "De un artista") { page = MorePage.ARTIST }
-                    GlassRow(Icons.Rounded.Album, "De un álbum") { page = MorePage.ALBUM }
-                    GlassRow(Icons.Rounded.Checklist, "Elegir canciones") {
+                    GlassRow(Icons.Rounded.Download, tr("Todas las canciones (%s)", online.size)) { download(online) }
+                    GlassRow(Icons.Rounded.Person, tr("De un artista")) { page = MorePage.ARTIST }
+                    GlassRow(Icons.Rounded.Album, tr("De un álbum")) { page = MorePage.ALBUM }
+                    GlassRow(Icons.Rounded.Checklist, tr("Elegir canciones")) {
                         state.selected = emptySet()
                         state.selecting = true
                         onDismiss()
@@ -255,7 +256,7 @@ private fun MoreDialog(
                             .entries.sortedByDescending { it.value }
                     }
                     if (albums.isEmpty()) {
-                        Text("Estas canciones no traen el dato del álbum.", Modifier.padding(22.dp))
+                        Text(tr("Estas canciones no traen el dato del álbum."), Modifier.padding(22.dp))
                     }
                     albums.forEach { (name, count) ->
                         GlassRow(Icons.Rounded.Album, "$name ($count)") {
@@ -301,18 +302,18 @@ fun SelectionBar(songs: List<Song>, state: CollectionState, actions: SongActions
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton({ state.stopSelecting() }) { Icon(Icons.Rounded.Close, "Cancelar") }
+        IconButton({ state.stopSelecting() }) { Icon(Icons.Rounded.Close, tr("Cancelar")) }
         TextButton({
             state.selected = if (chosen.size == online.size) emptySet() else online.map { it.id }.toSet()
-        }) { Text(if (chosen.size == online.size) "Ninguna" else "Todas") }
+        }) { Text(if (chosen.size == online.size) tr("Ninguna") else tr("Todas")) }
         Spacer(Modifier.weight(1f))
         Button(
             {
                 actions.downloadAll(chosen)
-                Toast.makeText(context, "Descargando ${chosen.size}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Descargando %s", chosen.size), Toast.LENGTH_SHORT).show()
                 state.stopSelecting()
             },
             enabled = chosen.isNotEmpty(),
-        ) { Text("Descargar (${chosen.size})") }
+        ) { Text(tr("Descargar (%s)", chosen.size)) }
     }
 }

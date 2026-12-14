@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,14 +36,14 @@ fun LazyListScope.localSection(
 ) {
     // Las playlists propias no dependen del permiso: tienen temas de cualquier origen.
     item {
-        SectionTitle("Mis playlists") {
-            IconButton(onNewPlaylist) { Icon(Icons.Rounded.Add, "Nueva playlist") }
+        SectionTitle(tr("Mis playlists")) {
+            IconButton(onNewPlaylist) { Icon(Icons.Rounded.Add, tr("Nueva playlist")) }
         }
     }
     if (playlists.isEmpty()) {
         item {
             Text(
-                "Creá una desde el menú de cualquier canción (mantenela apretada) o con el +.",
+                tr("Creá una desde el menú de cualquier canción (mantenela apretada) o con el +."),
                 Modifier.padding(horizontal = 20.dp), fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -55,7 +56,7 @@ fun LazyListScope.localSection(
     }
     if (onlineFavorites.isNotEmpty()) {
         item {
-            LocalLink("Favoritos de YouTube Music", onlineFavorites.size, onlineFavorites.first().artwork) {
+            LocalLink(tr("Favoritos de YouTube Music"), onlineFavorites.size, onlineFavorites.first().artwork) {
                 onOpen(Detail.FAVORITES)
             }
         }
@@ -63,24 +64,24 @@ fun LazyListScope.localSection(
 
     if (!granted) {
         item {
-            Message("Para mostrar la música de tu celular necesito permiso para leerla.") {
-                Button(onPermission) { Text("Dar permiso") }
+            Message(tr("Para mostrar la música de tu celular necesito permiso para leerla.")) {
+                Button(onPermission) { Text(tr("Dar permiso")) }
                 // Si Android ya no muestra el diálogo, queda activarlo desde Ajustes.
-                TextButton(onSettings) { Text("Abrir ajustes") }
+                TextButton(onSettings) { Text(tr("Abrir ajustes")) }
             }
         }
         return
     }
     library.error?.let { error ->
-        item { Message(error) { Button(onRescan) { Text("Reintentar") } } }
+        item { Message(error) { Button(onRescan) { Text(tr("Reintentar")) } } }
     }
     if (library.songs.isEmpty()) {
         item {
             if (library.loading) {
-                Message("Buscando música en el celular…")
+                Message(tr("Buscando música en el celular…"))
             } else {
-                Message("No encontré música en el celular.") {
-                    Button(onRescan) { Text("Volver a escanear") }
+                Message(tr("No encontré música en el celular.")) {
+                    Button(onRescan) { Text(tr("Volver a escanear")) }
                 }
             }
         }
@@ -91,13 +92,13 @@ fun LazyListScope.localSection(
         OutlinedTextField(
             filter, onFilter,
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            placeholder = { Text("Buscar en el teléfono") },
+            placeholder = { Text(tr("Buscar en el teléfono")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (filter.isEmpty()) {
-                    IconButton(onRescan) { Icon(Icons.Rounded.Refresh, "Volver a escanear") }
+                    IconButton(onRescan) { Icon(Icons.Rounded.Refresh, tr("Volver a escanear")) }
                 } else {
-                    IconButton({ onFilter("") }) { Icon(Icons.Rounded.Close, "Borrar") }
+                    IconButton({ onFilter("") }) { Icon(Icons.Rounded.Close, tr("Borrar")) }
                 }
             },
             singleLine = true,
@@ -111,11 +112,11 @@ fun LazyListScope.localSection(
             it.title.contains(needle, true) || it.artist.contains(needle, true) ||
                 it.album.contains(needle, true)
         }
-        if (found.isEmpty()) item { Message("No hay resultados en el teléfono.") }
+        if (found.isEmpty()) item { Message(tr("No hay resultados en el teléfono.")) }
         items(found, key = { it.id }) { song ->
             SongRow(
                 song, song.id in library.favorites, actions,
-                onClick = { onPlay(found, found.indexOf(song), "Música local") },
+                onClick = { onPlay(found, found.indexOf(song), tr("Música local")) },
                 isCurrent = song.id == currentId,
             )
         }
@@ -124,15 +125,15 @@ fun LazyListScope.localSection(
 
     val liked = (library.songs + onlineFavorites).filter { it.id in library.favorites }.distinctBy { it.id }
     item {
-        LocalLink("Canciones", library.songs.size, library.songs.first().artwork) { onOpen(Detail.ALL) }
-        LocalLink("Favoritos", liked.size, liked.firstOrNull()?.artwork) { onOpen(Detail.FAVORITES) }
+        LocalLink(tr("Canciones"), library.songs.size, library.songs.first().artwork) { onOpen(Detail.ALL) }
+        LocalLink(tr("Favoritos"), liked.size, liked.firstOrNull()?.artwork) { onOpen(Detail.FAVORITES) }
     }
 
     val byId = library.songs.associateBy { it.id }
     val recent = library.history.mapNotNull(byId::get).take(16)
         .ifEmpty { library.songs.sortedByDescending { it.addedAt }.take(16) }
     item {
-        SectionTitle(if (library.history.any(byId::containsKey)) "Recientes" else "Agregados hace poco")
+        SectionTitle(if (library.history.any(byId::containsKey)) tr("Recientes") else tr("Agregados hace poco"))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -140,7 +141,7 @@ fun LazyListScope.localSection(
             items(recent, key = { it.id }) { song ->
                 AlbumCard(
                     song.artwork, song.title, song.artist,
-                    onClick = { onPlay(recent, recent.indexOf(song), "Recientes") },
+                    onClick = { onPlay(recent, recent.indexOf(song), tr("Recientes")) },
                     modifier = Modifier.width(140.dp),
                     isCurrent = song.id == currentId,
                 )
@@ -150,20 +151,20 @@ fun LazyListScope.localSection(
 
     val albums = library.songs.distinctBy { it.artwork }.sortedBy { it.album.lowercase() }
     item {
-        SectionTitle("Álbumes")
+        SectionTitle(tr("Álbumes"))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(albums, key = { it.id }) { song ->
                 AlbumCard(
-                    song.artwork, song.album.ifEmpty { "Sin álbum" }, song.artist,
+                    song.artwork, song.album.ifEmpty { tr("Sin álbum") }, song.artist,
                     onClick = { onOpen(Detail.album(song)) },
                     modifier = Modifier.width(140.dp),
                 )
             }
         }
-        SectionTitle("Artistas")
+        SectionTitle(tr("Artistas"))
     }
 
     val artists = library.songs.groupBy { it.artist }
@@ -175,7 +176,7 @@ fun LazyListScope.localSection(
 
 @androidx.compose.runtime.Composable
 private fun LocalLink(title: String, count: Int, artwork: Any?, onClick: () -> Unit) {
-    TrackRow(artwork, title, if (count == 1) "1 canción" else "$count canciones", onClick) {
+    TrackRow(artwork, title, if (count == 1) tr("1 canción") else tr("%s canciones", count), onClick) {
         Icon(
             Icons.Rounded.ChevronRight, null,
             Modifier.padding(end = 12.dp),

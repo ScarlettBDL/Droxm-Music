@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -34,8 +35,7 @@ fun LazyListScope.offlineSection(
     if (state.songs.isEmpty()) {
         item {
             Message(
-                "Todavía no hay temas guardados. Los temas online que escuchás completos " +
-                    "quedan acá y suenan sin conexión.",
+                tr("Todavía no hay temas guardados. Los temas online que escuchás completos quedan acá y suenan sin conexión."),
             )
         }
         return
@@ -44,7 +44,7 @@ fun LazyListScope.offlineSection(
     val count = state.songs.size
     item {
         Text(
-            "${if (count == 1) "1 canción" else "$count canciones"} · $size",
+            "${if (count == 1) tr("1 canción") else "$count canciones"} · $size",
             Modifier.padding(horizontal = 20.dp),
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -58,7 +58,7 @@ fun LazyListScope.offlineSection(
             Button({ onPlay(state.songs, 0, "Offline") }) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(4.dp))
-                Text("Reproducir")
+                Text(tr("Reproducir"))
             }
             FilledTonalButton({
                 val shuffled = state.songs.shuffled()
@@ -66,29 +66,29 @@ fun LazyListScope.offlineSection(
             }) {
                 Icon(Icons.Rounded.Shuffle, null)
                 Spacer(Modifier.width(4.dp))
-                Text("Aleatorio")
+                Text(tr("Aleatorio"))
             }
             Spacer(Modifier.weight(1f))
-            IconButton({ confirm = true }) { Icon(Icons.Rounded.DeleteSweep, "Vaciar") }
+            IconButton({ confirm = true }) { Icon(Icons.Rounded.DeleteSweep, tr("Vaciar")) }
         }
         if (confirm) {
             AlertDialog(
                 onDismissRequest = { confirm = false },
-                title = { Text("¿Vaciar Offline?") },
-                text = { Text("Se borra el audio guardado ($size). Los temas se vuelven a bajar al escucharlos.") },
+                title = { Text(tr("¿Vaciar Offline?")) },
+                text = { Text(tr("Se borra el audio guardado (%s). Los temas se vuelven a bajar al escucharlos.", size)) },
                 confirmButton = {
-                    TextButton({ confirm = false; onClear() }) { Text("Vaciar") }
+                    TextButton({ confirm = false; onClear() }) { Text(tr("Vaciar")) }
                 },
-                dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
+                dismissButton = { TextButton({ confirm = false }) { Text(tr("Cancelar")) } },
             )
         }
         OutlinedTextField(
             filter, onFilter,
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            placeholder = { Text("Buscar en Offline") },
+            placeholder = { Text(tr("Buscar en Offline")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
-                if (filter.isNotEmpty()) IconButton({ onFilter("") }) { Icon(Icons.Rounded.Close, "Borrar") }
+                if (filter.isNotEmpty()) IconButton({ onFilter("") }) { Icon(Icons.Rounded.Close, tr("Borrar")) }
             },
             singleLine = true,
         )
@@ -98,7 +98,7 @@ fun LazyListScope.offlineSection(
     val shown = if (needle.isEmpty()) state.songs else state.songs.filter {
         it.title.contains(needle, true) || it.artist.contains(needle, true) || it.album.contains(needle, true)
     }
-    if (shown.isEmpty()) item { Message("No hay resultados en Offline.") }
+    if (shown.isEmpty()) item { Message(tr("No hay resultados en Offline.")) }
     items(shown, key = { "off-${it.id}" }) { song ->
         SongRow(
             song, song.id in favorites, actions,

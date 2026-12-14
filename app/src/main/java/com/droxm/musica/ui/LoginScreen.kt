@@ -1,6 +1,7 @@
 // Adaptado de BitChord (https://github.com/kushagrasinghx/BitChord, commit 2135620), GPL-3.0.
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import android.annotation.SuppressLint
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -101,13 +102,13 @@ fun LoginScreen(
             .safeDrawingPadding(),
     ) {
         Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClose) { Icon(Icons.Rounded.Close, "Cerrar") }
-            Text("Iniciar sesión", Modifier.weight(1f))
-            Button(onClick = ::capture, enabled = ready && !verifying) { Text("Usar esta cuenta") }
+            IconButton(onClose) { Icon(Icons.Rounded.Close, tr("Cerrar")) }
+            Text(tr("Iniciar sesión"), Modifier.weight(1f))
+            Button(onClick = ::capture, enabled = ready && !verifying) { Text(tr("Usar esta cuenta")) }
         }
         if (verifying) LinearProgressIndicator(Modifier.fillMaxWidth())
         val message = error
-            ?: if (notReady) "Todavía no hay una sesión iniciada en la página." else null
+            ?: if (notReady) tr("Todavía no hay una sesión iniciada en la página.") else null
         message?.let {
             Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
         }

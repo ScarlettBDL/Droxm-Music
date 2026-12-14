@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import com.droxm.musica.data.Downloads
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -61,7 +62,7 @@ fun NowPlayingBadge(modifier: Modifier = Modifier) {
         modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.BarChart, "Sonando", tint = Color.White)
+        Icon(Icons.Rounded.BarChart, tr("Sonando"), tint = Color.White)
     }
 }
 
@@ -88,7 +89,7 @@ fun TitleBlock(
             // Va antes del artista para que no lo tape el recorte de un nombre largo.
             if (downloaded) {
                 Icon(
-                    Icons.Rounded.CheckCircle, "Descargada",
+                    Icons.Rounded.CheckCircle, tr("Descargada"),
                     Modifier.padding(end = 5.dp).size(15.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )

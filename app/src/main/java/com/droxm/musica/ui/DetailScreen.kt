@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,9 +59,9 @@ fun DetailScreen(
 
     // Solo los álbumes y artistas muestran a quién pertenecen.
     val credit = if (!isAlbum) null else songs.map { it.artist }.distinct().let {
-        if (it.size == 1) it.first() else "Varios artistas"
+        if (it.size == 1) it.first() else tr("Varios artistas")
     }
-    val count = if (songs.size == 1) "1 canción" else "${songs.size} canciones"
+    val count = if (songs.size == 1) tr("1 canción") else tr("%s canciones", songs.size)
     val minutes = songs.sumOf { it.durationMs } / 60_000
     val meta = if (minutes > 0) "$count · $minutes min" else count
 
@@ -94,18 +95,18 @@ fun DetailScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ActionPill(Icons.Rounded.PlayArrow, "Reproducir", true, playAll, Modifier.weight(1f))
-                        ActionPill(Icons.Rounded.Shuffle, "Aleatorio", false, playShuffled, Modifier.weight(1f))
+                        ActionPill(Icons.Rounded.PlayArrow, tr("Reproducir"), true, playAll, Modifier.weight(1f))
+                        ActionPill(Icons.Rounded.Shuffle, tr("Aleatorio"), false, playShuffled, Modifier.weight(1f))
                     }
                 }
             }
-            if (songs.isEmpty()) item { Message("Esta lista está vacía.") }
+            if (songs.isEmpty()) item { Message(tr("Esta lista está vacía.")) }
             if (onDelete != null) {
                 item {
                     TextButton(onDelete, Modifier.padding(horizontal = 12.dp)) {
                         Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Eliminar playlist")
+                        Text(tr("Eliminar playlist"))
                     }
                 }
             }
@@ -121,7 +122,7 @@ fun DetailScreen(
                     )
                 }
             }
-            if (songs.isNotEmpty() && shown.isEmpty()) item { Message("No hay coincidencias en esta lista.") }
+            if (songs.isNotEmpty() && shown.isEmpty()) item { Message(tr("No hay coincidencias en esta lista.")) }
         }
         CollapsingBar(title, collapsed, onBack = onBack)
         if (collection.selecting) {

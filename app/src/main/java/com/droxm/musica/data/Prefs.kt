@@ -1,5 +1,6 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.I18n
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,7 @@ object Prefs {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
         prefs = p
+        I18n.load(p)
         _accent.value = p.getInt("accent", 0).coerceIn(0, ACCENTS.lastIndex)
         _backdrop.value = Backdrop.entries.getOrElse(p.getInt("backdrop", 0)) { Backdrop.MIRROR }
         _hideVideos.value = p.getBoolean("hideVideos", true)

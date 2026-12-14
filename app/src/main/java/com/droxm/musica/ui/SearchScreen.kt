@@ -1,6 +1,7 @@
 // Disposición inspirada en BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0.
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -91,17 +92,17 @@ fun SearchScreen(
         )
         if (needle.isNotEmpty()) {
             Pills(
-                SearchFilter.entries, state.filter, { it.label }, search.setFilter,
+                SearchFilter.entries, state.filter, { tr(it.label) }, search.setFilter,
                 Modifier.padding(bottom = 6.dp),
             )
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = contentPadding) {
             if (needle.isEmpty()) {
                 if (state.recent.isNotEmpty()) {
-                    item { SectionTitle("Recientes") }
+                    item { SectionTitle(tr("Recientes")) }
                     items(state.recent, key = { "recent-${it.key}" }) { item ->
                         CatalogRow(
-                            item, listOf(item), "Búsqueda", actions,
+                            item, listOf(item), tr("Búsqueda"), actions,
                             onTapped = {
                                 dismissKeyboard()
                                 search.remember(item)
@@ -131,17 +132,17 @@ fun SearchScreen(
                 else item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) }
             }
             state.error?.let { error ->
-                item { Message(error) { Button(search.retry) { Text("Reintentar") } } }
+                item { Message(error) { Button(search.retry) { Text(tr("Reintentar")) } } }
             }
             if (!state.loading && state.answeredQuery == needle && state.shelves.isEmpty()) {
-                item { Message("No encontré resultados.") }
+                item { Message(tr("No encontré resultados.")) }
             }
             state.shelves.forEach { shelf ->
                 if (shelf.title.isNotEmpty()) item { SectionTitle(shelf.title) }
                 items(shelf.items) { item ->
                     CatalogRow(
                         // Desde la búsqueda suena solo el tema tocado, sin encolar el resto.
-                        item, listOf(item), "Búsqueda", actions,
+                        item, listOf(item), tr("Búsqueda"), actions,
                         onTapped = {
                             dismissKeyboard()
                             search.remember(item)
@@ -184,7 +185,7 @@ private fun SearchField(
                 Box {
                     if (value.isEmpty()) {
                         Text(
-                            "Qué querés escuchar",
+                            tr("Qué querés escuchar"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -194,7 +195,7 @@ private fun SearchField(
             },
         )
         if (value.isNotEmpty()) {
-            IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Borrar búsqueda") }
+            IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, tr("Borrar búsqueda")) }
         }
     }
 }

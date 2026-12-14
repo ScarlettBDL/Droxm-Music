@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +46,7 @@ fun AccountSheet(
 ) {
     GlassDialog(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
-            Text("Cuentas", Modifier.padding(start = 22.dp, top = 22.dp, bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Cuentas"), Modifier.padding(start = 22.dp, top = 22.dp, bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             accounts.forEach { item ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onSwitch(item.key) }.padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -59,11 +60,11 @@ fun AccountSheet(
                     ) { Text(item.name.take(1).uppercase().ifEmpty { "♪" }, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(item.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (item.active) "En uso" else "Tocá para cambiar", fontSize = 12.sp, color = Color(0x99FFFFFF))
+                        Text(if (item.active) tr("En uso") else tr("Tocá para cambiar"), fontSize = 12.sp, color = Color(0x99FFFFFF))
                     }
                     if (item.active) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(22.dp))
                     Box(Modifier.size(44.dp).clip(CircleShape).clickable { onSignOut(item.key) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, "Cerrar sesión de ${item.name}", Modifier.size(20.dp), tint = Color(0xB3FFFFFF))
+                        Icon(Icons.AutoMirrored.Rounded.Logout, tr("Cerrar sesión de %s", item.name), Modifier.size(20.dp), tint = Color(0xB3FFFFFF))
                     }
                 }
             }
@@ -73,14 +74,14 @@ fun AccountSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.PersonAdd, null, Modifier.size(22.dp))
-                Text("Agregar otra cuenta", Modifier.padding(start = 16.dp), fontSize = 16.sp)
+                Text(tr("Agregar otra cuenta"), Modifier.padding(start = 16.dp), fontSize = 16.sp)
             }
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onShareLog).padding(horizontal = 22.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.Share, null, Modifier.size(22.dp))
-                Text("Compartir registro", Modifier.padding(start = 16.dp), fontSize = 16.sp)
+                Text(tr("Compartir registro"), Modifier.padding(start = 16.dp), fontSize = 16.sp)
             }
         }
     }
@@ -94,12 +95,12 @@ fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     GlassDialog(onDismiss) {
         Column(Modifier.padding(22.dp)) {
-            Text("Nueva playlist", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Nueva playlist"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Box(
                 Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x26FFFFFF))
                     .border(0.8.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                if (name.isEmpty()) Text("Nombre", color = Color(0x80FFFFFF), fontSize = 16.sp)
+                if (name.isEmpty()) Text(tr("Nombre"), color = Color(0x80FFFFFF), fontSize = 16.sp)
                 BasicTextField(
                     name, { name = it.take(60) },
                     Modifier.fillMaxWidth().focusRequester(focus),
@@ -112,14 +113,14 @@ fun NewPlaylistDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
             }
             Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(Modifier.clip(CircleShape).clickable(onClick = onDismiss).padding(horizontal = 18.dp, vertical = 12.dp)) {
-                    Text("Cancelar", color = Color(0xCCFFFFFF))
+                    Text(tr("Cancelar"), color = Color(0xCCFFFFFF))
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier.clip(CircleShape).background(if (name.isBlank()) Color(0x26FFFFFF) else Color.White)
                         .clickable(enabled = name.isNotBlank()) { onCreate(name) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
-                ) { Text("Crear", color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
+                ) { Text(tr("Crear"), color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
             }
         }
     }

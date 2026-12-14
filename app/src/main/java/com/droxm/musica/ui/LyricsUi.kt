@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -79,9 +80,9 @@ fun LyricsPanel(
             lyrics.songId != song.id || lyrics.loading ->
                 CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp, trackColor = Color(0x33FFFFFF))
             result == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("No encontré la letra de este tema.", color = Color(0xB3FFFFFF), fontSize = 16.sp)
+                Text(tr("No encontré la letra de este tema."), color = Color(0xB3FFFFFF), fontSize = 16.sp)
                 Text(
-                    "Reintentar",
+                    tr("Reintentar"),
                     Modifier.padding(top = 14.dp).clickable { vm.retryLyrics(song) }.padding(12.dp),
                     color = Color.White, fontWeight = FontWeight.SemiBold,
                 )
@@ -96,14 +97,14 @@ fun LyricsPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (canRoman) {
-                        LyricsToolButton(Icons.Rounded.Language, "Pasar a letras latinas", extras.roman, extras.busy && extras.roman, vm::toggleRoman)
+                        LyricsToolButton(Icons.Rounded.Language, tr("Pasar a letras latinas"), extras.roman, extras.busy && extras.roman, vm::toggleRoman)
                     } else Spacer(Modifier.size(46.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         extras.error?.let {
                             Text(it, Modifier.padding(horizontal = 8.dp), fontSize = 11.sp, color = Color(0xB3FFFFFF), textAlign = TextAlign.Center)
                         }
                     }
-                    LyricsToolButton(Icons.Rounded.Translate, "Traducir la letra", extras.translate, extras.busy && extras.translate, vm::toggleTranslation)
+                    LyricsToolButton(Icons.Rounded.Translate, tr("Traducir la letra"), extras.translate, extras.busy && extras.translate, vm::toggleTranslation)
                 }
             }
         }
@@ -190,7 +191,7 @@ private fun LyricsList(
         }
         item {
             Text(
-                "Letra: ${result.source}",
+                tr("Letra: %s", tr(result.source)),
                 Modifier.padding(top = 28.dp), fontSize = 12.sp, color = Dimmed,
             )
         }
@@ -290,12 +291,12 @@ fun LyricsSourceTab(song: Song, vm: MusicViewModel) {
             Modifier
                 .width(IntrinsicSize.Max)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(onClickLabel = "Cambiar de proveedor de letra") { setOpen(true) }
+                .clickable(onClickLabel = tr("Cambiar de proveedor de letra")) { setOpen(true) }
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                if (current != null) "Letra · $current" else "Letra",
+                if (current != null) tr("Letra · %s", tr(current)) else tr("Letra"),
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             )
             Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White))

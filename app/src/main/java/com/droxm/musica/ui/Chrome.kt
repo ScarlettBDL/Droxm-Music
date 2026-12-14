@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -84,7 +85,7 @@ fun CollapsingBar(
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (collapsed) Color.Transparent else Color(0x80000000)),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Volver"), tint = Color.White)
                 }
             }
         }

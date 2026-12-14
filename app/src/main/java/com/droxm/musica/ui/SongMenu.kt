@@ -2,6 +2,7 @@
 
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,7 +59,7 @@ fun SongMenu(
     IconButton({ open = true }, modifier) {
         Icon(
             if (horizontal) Icons.Rounded.MoreHoriz else Icons.Rounded.MoreVert,
-            "Más opciones",
+            tr("Más opciones"),
             tint = tint,
         )
     }

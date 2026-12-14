@@ -1,5 +1,7 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.I18n
+import com.droxm.musica.i18n.tr
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -125,27 +127,43 @@ fun SettingsScreen(
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Volver"))
             }
-            Text("Ajustes", Modifier.padding(start = 4.dp), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Ajustes"), Modifier.padding(start = 4.dp), fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
 
         Group(
-            "Cuenta",
+            tr("Cuenta"),
             {
                 Tile(
                     Icons.Rounded.Person, Color(0xFF00897B),
-                    account.name ?: "Iniciar sesión",
-                    if (account.accounts.size > 1) "${account.accounts.size} cuentas guardadas" else "Cuentas de YouTube Music",
+                    account.name ?: tr("Iniciar sesión"),
+                    if (account.accounts.size > 1) tr("%s cuentas guardadas", account.accounts.size) else tr("Cuentas de YouTube Music"),
                     onClick = onAccount,
                 ) { Chevron() }
             },
         )
 
+        val language = I18n.choice
         Group(
-            "Apariencia",
+            tr("Idioma"),
             {
-                Tile(Icons.Rounded.Palette, Color(0xFFAF52DE), "Color de acento", Prefs.ACCENTS[accent].name) {}
+                Tile(
+                    Icons.Rounded.Language, Color(0xFF30B0C7), tr("Idioma de la app"),
+                    tr("También cambia el de los títulos que manda YouTube Music"),
+                ) {}
+                Pills(
+                    listOf("") + I18n.LANGUAGES.keys, language,
+                    { I18n.LANGUAGES[it] ?: tr("Automático") }, vm::setLanguage,
+                    Modifier.padding(start = 46.dp, bottom = 14.dp),
+                )
+            },
+        )
+
+        Group(
+            tr("Apariencia"),
+            {
+                Tile(Icons.Rounded.Palette, Color(0xFFAF52DE), tr("Color de acento"), tr(Prefs.ACCENTS[accent].name)) {}
                 Row(
                     Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 14.dp)
                         .horizontalScroll(rememberScrollState()),
@@ -160,7 +178,7 @@ fun SettingsScreen(
                         ) {
                             if (i == accent) {
                                 Icon(
-                                    Icons.Rounded.Check, option.name, Modifier.size(18.dp),
+                                    Icons.Rounded.Check, tr(option.name), Modifier.size(18.dp),
                                     tint = if (option.color.luminanceCompat() > 0.6f) Color.Black else Color.White,
                                 )
                             }
@@ -169,38 +187,38 @@ fun SettingsScreen(
                 }
             },
             {
-                Tile(Icons.Rounded.BlurOn, Color(0xFF0A84FF), "Fondo del reproductor", backdrop.label) {}
+                Tile(Icons.Rounded.BlurOn, Color(0xFF0A84FF), tr("Fondo del reproductor"), tr(backdrop.label)) {}
                 Row(
                     Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Pills(Backdrop.entries, backdrop, { it.label }, Prefs::setBackdrop, Modifier.padding(0.dp))
+                    Pills(Backdrop.entries, backdrop, { tr(it.label) }, Prefs::setBackdrop, Modifier.padding(0.dp))
                 }
             },
             {
                 SwitchTile(
-                    Icons.Rounded.HighQuality, Color(0xFFFF9F0A), "Carátula en alta calidad",
-                    "Más nítida en el reproductor; gasta más datos", hiRes, Prefs::setHiResArt,
+                    Icons.Rounded.HighQuality, Color(0xFFFF9F0A), tr("Carátula en alta calidad"),
+                    tr("Más nítida en el reproductor; gasta más datos"), hiRes, Prefs::setHiResArt,
                 )
             },
             {
                 SwitchTile(
-                    Icons.Rounded.Vibration, Color(0xFF8E8E93), "Vibración",
-                    "Al mantener apretada una canción", haptics, Prefs::setHaptics,
+                    Icons.Rounded.Vibration, Color(0xFF8E8E93), tr("Vibración"),
+                    tr("Al mantener apretada una canción"), haptics, Prefs::setHaptics,
                 )
             },
         )
 
         Group(
-            "Reproducción",
+            tr("Reproducción"),
             {
-                Tile(Icons.Rounded.Speed, Color(0xFF30B0C7), "Velocidad y temporizador", null) {}
+                Tile(Icons.Rounded.Speed, Color(0xFF30B0C7), tr("Velocidad y temporizador"), null) {}
                 Column(Modifier.padding(start = 40.dp, bottom = 10.dp)) { SpeedAndSleep(vm, sleep, player.speed) }
             },
             {
                 SwitchTile(
-                    Icons.Rounded.FastForward, Color(0xFF34C759), "Saltar silencios",
-                    "Acorta los silencios dentro de las canciones", skipSilence, Prefs::setSkipSilence,
+                    Icons.Rounded.FastForward, Color(0xFF34C759), tr("Saltar silencios"),
+                    tr("Acorta los silencios dentro de las canciones"), skipSilence, Prefs::setSkipSilence,
                 )
             },
             {
@@ -218,8 +236,8 @@ fun SettingsScreen(
                     onDispose { lifecycle.removeObserver(watcher) }
                 }
                 Tile(
-                    Icons.Rounded.BatteryChargingFull, Color(0xFF34C759), "Seguir sonando en segundo plano",
-                    if (unrestricted) "Sin límites de batería · activado" else "Evita que el sistema cierre la app mientras suena",
+                    Icons.Rounded.BatteryChargingFull, Color(0xFF34C759), tr("Seguir sonando en segundo plano"),
+                    if (unrestricted) tr("Sin límites de batería · activado") else tr("Evita que el sistema cierre la app mientras suena"),
                     onClick = {
                         if (!unrestricted) {
                             runCatching {
@@ -236,8 +254,8 @@ fun SettingsScreen(
             },
             {
                 SwitchTile(
-                    Icons.Rounded.AllInclusive, Color(0xFFFF375F), "Reproducción infinita",
-                    "Al terminar la cola sigue con música del teléfono", player.autoplay,
+                    Icons.Rounded.AllInclusive, Color(0xFFFF375F), tr("Reproducción infinita"),
+                    tr("Al terminar la cola sigue con música del teléfono"), player.autoplay,
                 ) { vm.toggleAutoplay() }
             },
         )
@@ -247,19 +265,19 @@ fun SettingsScreen(
         val lyricsAdvanced by Prefs.lyricsAdvanced.collectAsStateWithLifecycle()
         val providers = remember(lyricsOrder) { com.droxm.musica.data.lyrics.Lyrics.ordered() }
         Group(
-            "Letras",
+            tr("Letras"),
             {
                 SwitchTile(
-                    Icons.Rounded.Lyrics, Color(0xFFFF2D55), "Preferir sincronización fina",
-                    "Si hay letra por palabra, la elige aunque otra fuente tenga por línea", lyricsAdvanced,
+                    Icons.Rounded.Lyrics, Color(0xFFFF2D55), tr("Preferir sincronización fina"),
+                    tr("Si hay letra por palabra, la elige aunque otra fuente tenga por línea"), lyricsAdvanced,
                     Prefs::setLyricsAdvanced,
                 )
             },
             *providers.mapIndexed { i, provider ->
                 @Composable {
                     Tile(
-                        Icons.Rounded.Source, Color(0xFF5856D6), provider.name,
-                        provider.description,
+                        Icons.Rounded.Source, Color(0xFF5856D6), tr(provider.name),
+                        tr(provider.description),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -271,7 +289,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    Icons.Rounded.KeyboardArrowUp, "Subir prioridad", Modifier.size(22.dp),
+                                    Icons.Rounded.KeyboardArrowUp, tr("Subir prioridad"), Modifier.size(22.dp),
                                     tint = if (i > 0) Color.White else Color(0x33FFFFFF),
                                 )
                             }
@@ -284,7 +302,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    Icons.Rounded.KeyboardArrowDown, "Bajar prioridad", Modifier.size(22.dp),
+                                    Icons.Rounded.KeyboardArrowDown, tr("Bajar prioridad"), Modifier.size(22.dp),
                                     tint = if (i < providers.lastIndex) Color.White else Color(0x33FFFFFF),
                                 )
                             }
@@ -295,74 +313,74 @@ fun SettingsScreen(
             }.toTypedArray(),
             {
                 Tile(
-                    Icons.Rounded.Info, Color(0xFF8E8E93), "Privacidad",
-                    "Al ver una letra, el título y el artista se envían a las fuentes activas.",
+                    Icons.Rounded.Info, Color(0xFF8E8E93), tr("Privacidad"),
+                    tr("Al ver una letra, el título y el artista se envían a las fuentes activas."),
                 )
             },
         )
 
         Group(
-            "Contenido",
+            tr("Contenido"),
             {
                 SwitchTile(
-                    Icons.Rounded.VideocamOff, Color(0xFFFF453A), "Ocultar videos musicales",
-                    "Quita esos estantes del inicio y de explorar", hideVideos,
+                    Icons.Rounded.VideocamOff, Color(0xFFFF453A), tr("Ocultar videos musicales"),
+                    tr("Quita esos estantes del inicio y de explorar"), hideVideos,
                 ) {
                     Prefs.setHideVideos(it)
                     vm.refreshCatalog()
                 }
             },
             {
-                Tile(Icons.Rounded.History, Color(0xFF5E5CE6), "Borrar historial de reproducción", null, onClick = {
+                Tile(Icons.Rounded.History, Color(0xFF5E5CE6), tr("Borrar historial de reproducción"), null, onClick = {
                     vm.clearPlayHistory()
-                    Toast.makeText(context, "Historial borrado", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Historial borrado"), Toast.LENGTH_SHORT).show()
                 })
             },
             {
-                Tile(Icons.Rounded.SearchOff, Color(0xFF5E5CE6), "Borrar búsquedas recientes", null, onClick = {
+                Tile(Icons.Rounded.SearchOff, Color(0xFF5E5CE6), tr("Borrar búsquedas recientes"), null, onClick = {
                     vm.catalog.clearRecent()
-                    Toast.makeText(context, "Búsquedas borradas", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Búsquedas borradas"), Toast.LENGTH_SHORT).show()
                 })
             },
         )
 
         Group(
-            "Almacenamiento",
+            tr("Almacenamiento"),
             {
                 Tile(
-                    Icons.Rounded.DeleteSweep, Color(0xFFFF9500), "Vaciar caché de imágenes y catálogo",
-                    "Ocupa ${formatBytes(cacheBytes)}",
+                    Icons.Rounded.DeleteSweep, Color(0xFFFF9500), tr("Vaciar caché de imágenes y catálogo"),
+                    tr("Ocupa %s", formatBytes(cacheBytes)),
                     onClick = {
                         vm.clearCaches()
                         cacheTick++
-                        Toast.makeText(context, "Caché vaciada", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Caché vaciada"), Toast.LENGTH_SHORT).show()
                     },
                 )
             },
         )
 
         Group(
-            "Acerca de",
+            tr("Acerca de"),
             {
-                Tile(Icons.Rounded.Info, Color(0xFF8E8E93), "Droxm Music", if (version.isNotBlank()) "Versión $version" else null)
+                Tile(Icons.Rounded.Info, Color(0xFF8E8E93), "Droxm Music", if (version.isNotBlank()) tr("Versión %s", version) else null)
             },
             {
-                Tile(Icons.Rounded.BugReport, Color(0xFF8E8E93), "Compartir registro", "Para revisar fallos de reproducción", onClick = {
+                Tile(Icons.Rounded.BugReport, Color(0xFF8E8E93), tr("Compartir registro"), tr("Para revisar fallos de reproducción"), onClick = {
                     val log = "Ahora: ${com.droxm.musica.data.MemLog.snapshot(context)}\n\n" +
-                        com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                        com.droxm.musica.data.PlayLog.tail().ifBlank { tr("(registro vacío)") }
                     context.startActivity(
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
-                            "Compartir registro",
+                            tr("Compartir registro"),
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }) { Chevron() }
             },
             {
-                Tile(Icons.Rounded.RestartAlt, Color(0xFF8E8E93), "Reiniciar registro", "Borra los datos viejos y empieza de cero", onClick = {
+                Tile(Icons.Rounded.RestartAlt, Color(0xFF8E8E93), tr("Reiniciar registro"), tr("Borra los datos viejos y empieza de cero"), onClick = {
                     com.droxm.musica.data.PlayLog.clear()
                     com.droxm.musica.data.MemLog.log(context)
-                    android.widget.Toast.makeText(context, "Registro reiniciado", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr("Registro reiniciado"), android.widget.Toast.LENGTH_SHORT).show()
                 })
             },
         )

@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -394,11 +395,11 @@ fun MusicApp(vm: MusicViewModel) {
                 },
                 onShareLog = {
                     accountDialog = false
-                    val log = com.droxm.musica.data.PlayLog.tail().ifBlank { "(registro vacío)" }
+                    val log = com.droxm.musica.data.PlayLog.tail().ifBlank { tr("(registro vacío)") }
                     context.startActivity(
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
-                            "Compartir registro",
+                            tr("Compartir registro"),
                         ),
                     )
                 },
@@ -481,7 +482,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(if (active) tab.icon else tab.outline, null, tint = color)
-                    Text(tab.label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(tr(tab.label), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }

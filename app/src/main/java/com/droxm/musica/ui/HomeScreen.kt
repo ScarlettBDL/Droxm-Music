@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,9 +13,9 @@ import com.droxm.musica.HomeState
 import java.time.LocalTime
 
 private fun greeting(): String = when (LocalTime.now().hour) {
-    in 5..12 -> "Buen día"
-    in 13..19 -> "Buenas tardes"
-    else -> "Buenas noches"
+    in 5..12 -> tr("Buen día")
+    in 13..19 -> tr("Buenas tardes")
+    else -> tr("Buenas noches")
 }
 
 /** El inicio de YouTube Music: personalizado si hay cuenta. */
@@ -44,14 +45,14 @@ fun HomeScreen(
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
             ScreenHeader(greeting(), accountName, onAccount) {
-                IconButton(onRefresh) { Icon(Icons.Rounded.Refresh, "Actualizar") }
+                IconButton(onRefresh) { Icon(Icons.Rounded.Refresh, tr("Actualizar")) }
             }
             if (accountName == null) SignInBanner(onAccount)
         }
         shelfItems(state.shelves, actions)
         loadStatus(state.loading || state.loadingMore, state.error, onRefresh)
         if (!state.loading && state.error == null && state.shelves.isEmpty()) {
-            item { Message("No llegó contenido para mostrar.") { Button(onRefresh) { Text("Reintentar") } } }
+            item { Message(tr("No llegó contenido para mostrar.")) { Button(onRefresh) { Text(tr("Reintentar")) } } }
         }
     }
 }

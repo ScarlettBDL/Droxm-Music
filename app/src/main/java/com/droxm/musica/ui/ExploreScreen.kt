@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -31,11 +32,11 @@ fun ExploreScreen(
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
-            ScreenHeader("Explorar", accountName, onAccount)
+            ScreenHeader(tr("Explorar"), accountName, onAccount)
             Spacer(Modifier.height(8.dp))
             Pills<Pair<String, String>?>(
                 Shortcuts, selected = null,
-                label = { it?.first.orEmpty() },
+                label = { tr(it?.first.orEmpty()) },
                 onSelect = { shortcut -> shortcut?.let { actions.openPage(it.second, null) } },
             )
         }

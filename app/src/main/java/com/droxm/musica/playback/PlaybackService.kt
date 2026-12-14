@@ -1,5 +1,6 @@
 package com.droxm.musica.playback
 
+import com.droxm.musica.i18n.tr
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
@@ -242,13 +243,13 @@ class PlaybackService : MediaSessionService() {
         val heart = CommandButton.Builder(
             if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
         )
-            .setDisplayName(if (favorite) "Quitar de favoritos" else "Agregar a favoritos")
+            .setDisplayName(if (favorite) tr("Quitar de favoritos") else tr("Agregar a favoritos"))
             .setSessionCommand(SessionCommand(CMD_FAVORITE, Bundle.EMPTY))
             .build()
         val shuffle = CommandButton.Builder(
             if (player.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF
         )
-            .setDisplayName(if (player.shuffleModeEnabled) "Aleatorio activado" else "Aleatorio")
+            .setDisplayName(if (player.shuffleModeEnabled) tr("Aleatorio activado") else tr("Aleatorio"))
             .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
             .build()
         active.setCustomLayout(ImmutableList.of(heart, shuffle))

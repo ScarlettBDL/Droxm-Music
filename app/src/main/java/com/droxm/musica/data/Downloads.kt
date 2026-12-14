@@ -2,6 +2,7 @@
 // Reutiliza Downloader, DownloadStore y MediaTagger del paquete Music (BitChord, GPL-3.0).
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.tr
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -177,7 +178,7 @@ object Downloads {
             pending?.abort()
             Log.w(TAG, "no se pudo descargar ${track.videoId}: ${e.message}")
             _active.update {
-                it + (track.videoId to DownloadState.Failed(e.message ?: "Error de descarga"))
+                it + (track.videoId to DownloadState.Failed(e.message ?: tr("Error de descarga")))
             }
         }
     }

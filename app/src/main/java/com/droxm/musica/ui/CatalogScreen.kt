@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -87,11 +88,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ActionPill(
-                    Icons.Rounded.PlayArrow, "Reproducir", true,
+                    Icons.Rounded.PlayArrow, tr("Reproducir"), true,
                     { actions.play(playable, 0, page.title) }, Modifier.weight(1f),
                 )
                 ActionPill(
-                    Icons.Rounded.Shuffle, "Aleatorio", false,
+                    Icons.Rounded.Shuffle, tr("Aleatorio"), false,
                     { actions.play(playable.shuffled(), 0, page.title) }, Modifier.weight(1f),
                 )
             }
@@ -106,7 +107,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
             CatalogRow(track, page.tracks, page.title, actions)
         }
     }
-    if (page.tracks.isNotEmpty() && shown.isEmpty()) item { Message("No hay coincidencias en esta lista.") }
+    if (page.tracks.isNotEmpty() && shown.isEmpty()) item { Message(tr("No hay coincidencias en esta lista.")) }
     // Las páginas de "ver todo" son una sola grilla: se muestran en dos columnas.
     val only = page.shelves.singleOrNull()
     if (page.tracks.isEmpty() && only != null && only.items.none { it.kind == ItemKind.SONG }) {
@@ -129,7 +130,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
     if (page.description.isNotBlank()) {
         item {
             var open by remember { mutableStateOf(false) }
-            SectionTitle("Información")
+            SectionTitle(tr("Información"))
             TextButton({ open = !open }, Modifier.padding(horizontal = 8.dp)) {
                 Text(
                     page.description,
@@ -140,6 +141,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pageContent(
         }
     }
     if (page.tracks.isEmpty() && page.shelves.isEmpty()) {
-        item { Message("No hay nada para mostrar en esta página.") }
+        item { Message(tr("No hay nada para mostrar en esta página.")) }
     }
 }

@@ -1,5 +1,7 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.I18n
+import com.droxm.musica.i18n.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -104,11 +106,11 @@ object CatalogParser {
         .firstOrNull { "ALBUM" in pageType(it.obj("navigationEndpoint", "browseEndpoint")) }
         ?.optString("text")?.ifEmpty { null }
 
-    private val TYPE_WORDS = setOf("Canción", "Video", "Vídeo", "Song")
-    private val EPISODE_WORDS = setOf("Episodio", "Episode")
+    private val TYPE_WORDS = setOf("Canción", "Video", "Vídeo", "Song", "Música")
+    private val EPISODE_WORDS = setOf("Episodio", "Episode", "Episódio")
     private val VIDEO_WORDS = setOf("Video", "Vídeo")
     private val COUNT = Regex(
-        """\d.*\b(plays|views|reproducciones|vistas|visualizaciones)$""", RegexOption.IGNORE_CASE,
+        """\d.*\b(plays|views|reproducciones|vistas|visualizaciones|reproduções|visualizações)$""", RegexOption.IGNORE_CASE,
     )
 
     // ---- filas y tarjetas ---------------------------------------------------
@@ -223,7 +225,7 @@ object CatalogParser {
         // Las canciones de la tarjeta de un artista no repiten su nombre.
         val owner = if (main.kind == ItemKind.ARTIST) title else ""
         val extra = card.optJSONArray("contents").objects().mapNotNull { entry(it, artist = owner) }
-        return Shelf("Mejor resultado", (listOf(main) + extra).distinctBy { it.key }, asList = true)
+        return Shelf(tr("Mejor resultado"), (listOf(main) + extra).distinctBy { it.key }, asList = true)
     }
 
     private fun shelves(node: Any?, art: String? = null, artist: String = ""): List<Shelf> {
@@ -270,8 +272,8 @@ object CatalogParser {
 
     // ---- páginas ------------------------------------------------------------
 
-    private val LIST_WORDS = Regex("lista de reproducción", RegexOption.IGNORE_CASE)
-    private val VIEW_WORDS = Regex("(de )?(visualizaciones|reproducciones|vistas|views)", RegexOption.IGNORE_CASE)
+    private val LIST_WORDS = Regex("lista de (reproducción|reprodução)", RegexOption.IGNORE_CASE)
+    private val VIEW_WORDS = Regex("(de )?(visualizaciones|reproducciones|vistas|views|visualizações|reproduções)", RegexOption.IGNORE_CASE)
     private val HOUR_WORDS = Regex("""\s*\b(horas?|hours?)\b""", RegexOption.IGNORE_CASE)
     private val MINUTE_WORDS = Regex("""\b(minutos?|minutes?)\b""", RegexOption.IGNORE_CASE)
     private val YEAR = Regex("""(19|20)\d\d""")
@@ -285,8 +287,8 @@ object CatalogParser {
             .filterNot { playlist && YEAR.matches(it) }
             .joinToString(" $SEP ") { part ->
                 var text = part.replace(LIST_WORDS, "Playlist")
-                if (VIEW_WORDS.containsMatchIn(text)) text = text.replace(VIEW_WORDS, "vistas").replace(" K ", " k ")
-                text.replace(HOUR_WORDS, "hs").replace(MINUTE_WORDS, "min")
+                if (VIEW_WORDS.containsMatchIn(text)) text = text.replace(VIEW_WORDS, if (I18n.language == "es") "vistas" else "views").replace(" K ", " k ")
+                text.replace(HOUR_WORDS, if (I18n.language == "es") "hs" else " h").replace(MINUTE_WORDS, "min")
             }
     }
 
@@ -376,11 +378,11 @@ object CatalogParser {
         }
         return listOfNotNull(
             top,
-            group("Canciones") { type, item -> item.kind == ItemKind.SONG && type !in VIDEO_WORDS },
-            group("Artistas") { _, item -> item.kind == ItemKind.ARTIST },
-            group("Álbumes") { _, item -> item.kind == ItemKind.ALBUM },
-            group("Playlists") { _, item -> item.kind == ItemKind.PLAYLIST },
-            group("Videos") { type, item -> item.kind == ItemKind.SONG && type in VIDEO_WORDS },
+            group(tr("Canciones")) { type, item -> item.kind == ItemKind.SONG && type !in VIDEO_WORDS },
+            group(tr("Artistas")) { _, item -> item.kind == ItemKind.ARTIST },
+            group(tr("Álbumes")) { _, item -> item.kind == ItemKind.ALBUM },
+            group(tr("Playlists")) { _, item -> item.kind == ItemKind.PLAYLIST },
+            group(tr("Videos")) { type, item -> item.kind == ItemKind.SONG && type in VIDEO_WORDS },
         )
     }
 

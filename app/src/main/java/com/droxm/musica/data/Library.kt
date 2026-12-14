@@ -1,5 +1,6 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.tr
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
@@ -43,9 +44,9 @@ class LocalLibrary(private val context: Context) {
                     add(
                         Song(
                             id = id,
-                            title = c.getString(1) ?: "Sin título",
+                            title = c.getString(1) ?: tr("Sin título"),
                             artist = c.getString(2)?.takeIf { it != MediaStore.UNKNOWN_STRING }
-                                ?: "Artista desconocido",
+                                ?: tr("Artista desconocido"),
                             album = c.getString(3) ?: "",
                             durationMs = c.getLong(4),
                             uri = ContentUris.withAppendedId(collection, id),

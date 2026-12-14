@@ -1,5 +1,6 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.tr
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
@@ -63,7 +64,7 @@ object UserLists {
     }
 
     fun createPlaylist(name: String, first: Song? = null): Playlist {
-        val playlist = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { "Mi playlist" }, listOfNotNull(first))
+        val playlist = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { tr("Mi playlist") }, listOfNotNull(first))
         _playlists.value = _playlists.value + playlist
         persistPlaylists()
         return playlist
@@ -71,7 +72,7 @@ object UserLists {
 
     fun createPlaylist(name: String, songs: List<Song>): Playlist {
         val playlist = Playlist(
-            UUID.randomUUID().toString(), name.trim().ifBlank { "Mi playlist" },
+            UUID.randomUUID().toString(), name.trim().ifBlank { tr("Mi playlist") },
             songs.distinctBy { it.id },
         )
         _playlists.value = _playlists.value + playlist

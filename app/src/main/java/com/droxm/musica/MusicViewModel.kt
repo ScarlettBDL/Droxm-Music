@@ -1,5 +1,7 @@
 package com.droxm.musica
 
+import com.droxm.musica.i18n.I18n
+import com.droxm.musica.i18n.tr
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
@@ -150,7 +152,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _account.update { state ->
             state.copy(
                 name = session?.name,
-                accounts = authStore.loadAll().map { AccountItem(it.key, it.name.ifBlank { "Cuenta" }, it.key == active) },
+                accounts = authStore.loadAll().map { AccountItem(it.key, it.name.ifBlank { tr("Cuenta") }, it.key == active) },
             )
         }
     }
@@ -223,7 +225,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                     sync()
                     syncQueue()
                 }
-                .onFailure { e -> _library.update { it.copy(error = "No se pudo iniciar el reproductor: ${e.message}") } }
+                .onFailure { e -> _library.update { it.copy(error = tr("No se pudo iniciar el reproductor: %s", e.message)) } }
         }, ContextCompat.getMainExecutor(app))
 
         publishAccounts()
@@ -352,7 +354,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _account.update {
-                    it.copy(verifying = false, error = "No se pudo verificar la cuenta. (${e.message})")
+                    it.copy(verifying = false, error = tr("No se pudo verificar la cuenta. (%s)", e.message))
                 }
             }
         }
@@ -650,7 +652,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             if (fresh) it.copy(busy = true, error = null)
             else it.copy(source = result, translation = null, romanText = null, busy = true, error = null)
         }
-        val target = java.util.Locale.getDefault().language
+        val target = I18n.language
         extrasJob = viewModelScope.launch {
             val texts = result.lines.map { it.text }
             var failed = false
@@ -665,7 +667,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             }
             _extras.update {
                 if (it.source !== result) it
-                else it.copy(busy = false, error = if (failed) "No pude traducir: sin conexión o sin respuesta" else null)
+                else it.copy(busy = false, error = if (failed) tr("No pude traducir: sin conexión o sin respuesta") else null)
             }
         }
     }
@@ -678,6 +680,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun clearPlayHistory() {
         historyStore.save(emptyList())
         _library.update { it.copy(history = emptyList()) }
+    }
+
+    /** Cambia el idioma de la app; lo guardado del catálogo estaba en el anterior. */
+    fun setLanguage(code: String) {
+        I18n.choose(code)
+        Catalog.clearCache()
+        refreshCatalog()
     }
 
     /** Vuelve a pedir lo que depende de la preferencia de ocultar videos. */

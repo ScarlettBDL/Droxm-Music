@@ -1,10 +1,15 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.I18n
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 class CatalogParserTest {
+    @Before
+    fun spanish() = I18n.choose("es")
+
     private fun run(text: String, pageType: String? = null) = JSONObject().put("text", text).apply {
         if (pageType != null) put(
             "navigationEndpoint",

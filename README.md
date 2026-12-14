@@ -17,6 +17,7 @@ Reproductor para Android (Kotlin, Compose, Media3). Android 8.0 o superior.
   carátula incrustados en el archivo.
 - Cola de descargas en segundo plano con notificación y progreso.
 - Inicio de sesión con WebView para usar la cuenta en búsquedas y reproducción.
+- App en español, inglés y portugués (Ajustes → Idioma).
 - Favoritos, mini player, reproductor completo (seek, aleatorio, repetir) y
   reproducción en segundo plano con controles en la notificación.
 

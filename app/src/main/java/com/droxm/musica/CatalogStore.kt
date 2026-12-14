@@ -1,5 +1,6 @@
 package com.droxm.musica
 
+import com.droxm.musica.i18n.tr
 import com.droxm.musica.auth.Session
 import com.droxm.musica.data.Catalog
 import com.droxm.musica.data.CatalogItem
@@ -89,7 +90,7 @@ class CatalogStore(
     private val searchMemo = LinkedHashMap<String, List<Shelf>>()
 
     private fun failure(e: Exception) =
-        "No se pudo cargar. Revisá la conexión y probá de nuevo. (${e.message})"
+        tr("No se pudo cargar. Revisá la conexión y probá de nuevo. (%s)", e.message)
 
     /** [force] vuelve a pedir aunque ya haya datos. */
     fun loadHome(force: Boolean = false) {
@@ -135,7 +136,7 @@ class CatalogStore(
     private fun fixedOrder(shelves: List<Shelf>): List<Shelf> {
         fun find(vararg keys: String) = shelves.indexOfFirst { shelf -> keys.any { shelf.title.contains(it, ignoreCase = true) } }
         val mixes = find("mixes de canciones")
-        val again = find("vuelve a escucharlo", "escúchalo de nuevo", "listen again")
+        val again = find("vuelve a escucharlo", "escúchalo de nuevo", "listen again", "ouvir de novo", "ouvir novamente")
         if (mixes < 0 || again < 0 || mixes < again) return shelves
         return shelves.toMutableList().also { it[mixes] = shelves[again]; it[again] = shelves[mixes] }
     }
@@ -198,9 +199,9 @@ class CatalogStore(
         _library.update { it.copy(loading = true, error = null) }
         libraryJob = scope.launch {
             val sections = listOf(
-                "Tus playlists" to "FEmusic_liked_playlists",
-                "Tus álbumes" to "FEmusic_liked_albums",
-                "Tus artistas" to "FEmusic_library_corpus_track_artists",
+                tr("Tus playlists") to "FEmusic_liked_playlists",
+                tr("Tus álbumes") to "FEmusic_liked_albums",
+                tr("Tus artistas") to "FEmusic_library_corpus_track_artists",
             )
             val results = coroutineScope {
                 sections.map { (title, id) ->

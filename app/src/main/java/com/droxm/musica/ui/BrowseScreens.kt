@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,10 +48,10 @@ object Detail {
     }
 
     fun title(detail: String, songs: List<Song>): String = when (detail.substringBefore(':')) {
-        "fav" -> "Favoritos"
+        "fav" -> tr("Favoritos")
         "artist" -> detail.substringAfter(':')
-        "album" -> songs.firstOrNull()?.album?.ifEmpty { null } ?: "Álbum"
-        else -> "Canciones"
+        "album" -> songs.firstOrNull()?.album?.ifEmpty { null } ?: tr("Álbum")
+        else -> tr("Canciones")
     }
 }
 
@@ -79,9 +80,9 @@ fun LibraryScreen(
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
-            ScreenHeader("Biblioteca", accountName, onAccount)
+            ScreenHeader(tr("Biblioteca"), accountName, onAccount)
             Spacer(Modifier.height(8.dp))
-            Pills(LibrarySource.entries, source, { it.label }, onSource)
+            Pills(LibrarySource.entries, source, { tr(it.label) }, onSource)
             Spacer(Modifier.height(8.dp))
         }
         if (source == LibrarySource.LOCAL) {
@@ -91,7 +92,7 @@ fun LibraryScreen(
         } else if (accountName == null) {
             item {
                 SignInBanner(onAccount)
-                Message("Iniciá sesión para ver tus playlists, álbumes y artistas guardados.")
+                Message(tr("Iniciá sesión para ver tus playlists, álbumes y artistas guardados."))
             }
         } else {
             item {
@@ -99,10 +100,10 @@ fun LibraryScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    LinkTile(Icons.Rounded.Favorite, "Música que te gusta", Modifier.weight(1f)) {
+                    LinkTile(Icons.Rounded.Favorite, tr("Música que te gusta"), Modifier.weight(1f)) {
                         actions.openPage("VLLM", null)
                     }
-                    LinkTile(Icons.Rounded.History, "Historial", Modifier.weight(1f)) {
+                    LinkTile(Icons.Rounded.History, tr("Historial"), Modifier.weight(1f)) {
                         actions.openPage("FEmusic_history", null)
                     }
                 }

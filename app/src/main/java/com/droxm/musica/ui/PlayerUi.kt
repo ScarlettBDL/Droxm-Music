@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.blur
@@ -155,21 +156,21 @@ fun MiniPlayer(song: Song, state: PlayerState, vm: MusicViewModel, onOpen: () ->
     ) {
         Artwork(song.artwork, Modifier.size(40.dp))
         TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
-        IconButton(vm::previous) { Icon(Icons.Rounded.FastRewind, "Anterior", Modifier.size(32.dp)) }
+        IconButton(vm::previous) { Icon(Icons.Rounded.FastRewind, tr("Anterior"), Modifier.size(32.dp)) }
         IconButton(vm::togglePlay) {
             val mode = if (state.buffering) 2 else if (state.isPlaying) 1 else 0
             Crossfade(mode, animationSpec = tween(160), label = "playPause") { m ->
                 when (m) {
                     2 -> CircularProgressIndicator(
-                        Modifier.size(26.dp).semantics { contentDescription = "Cargando" },
+                        Modifier.size(26.dp).semantics { contentDescription = tr("Cargando") },
                         strokeWidth = 3.dp,
                     )
-                    1 -> Icon(Icons.Rounded.Pause, "Pausar", Modifier.size(32.dp))
-                    else -> Icon(Icons.Rounded.PlayArrow, "Reproducir", Modifier.size(32.dp))
+                    1 -> Icon(Icons.Rounded.Pause, tr("Pausar"), Modifier.size(32.dp))
+                    else -> Icon(Icons.Rounded.PlayArrow, tr("Reproducir"), Modifier.size(32.dp))
                 }
             }
         }
-        IconButton(vm::next) { Icon(Icons.Rounded.FastForward, "Siguiente", Modifier.size(32.dp)) }
+        IconButton(vm::next) { Icon(Icons.Rounded.FastForward, tr("Siguiente"), Modifier.size(32.dp)) }
     }
 }
 
@@ -304,7 +305,7 @@ fun NowPlaying(
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
-                        .clickable(onClickLabel = "Cerrar", onClick = onClose)
+                        .clickable(onClickLabel = tr("Cerrar"), onClick = onClose)
                         .padding(horizontal = 24.dp, vertical = 10.dp),
                 ) {
                     Box(Modifier.size(48.dp, 6.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))
@@ -328,7 +329,7 @@ fun NowPlaying(
                 } else {
                     if (from.isNotEmpty()) {
                         Text(
-                            "Reproduciendo desde $from",
+                            tr("Reproduciendo desde %s", from),
                             Modifier.padding(horizontal = 24.dp),
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -370,9 +371,9 @@ fun NowPlaying(
 
                 Spacer(Modifier.height(22.dp * scale))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                    TransportButton(Icons.Rounded.FastRewind, "Anterior", 56.dp, vm::previous)
+                    TransportButton(Icons.Rounded.FastRewind, tr("Anterior"), 56.dp, vm::previous)
                     PlayButton(state, 68.dp, vm::togglePlay)
-                    TransportButton(Icons.Rounded.FastForward, "Siguiente", 56.dp, vm::next)
+                    TransportButton(Icons.Rounded.FastForward, tr("Siguiente"), 56.dp, vm::next)
                 }
                 Spacer(Modifier.height(36.dp * scale))
 
@@ -474,7 +475,7 @@ private fun SongHeader(
             ) {
                 Icon(
                     if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                    if (isFavorite) tr("Quitar de favoritos") else tr("Agregar a favoritos"),
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -515,31 +516,31 @@ private fun QueueList(
         item {
             Column(Modifier.padding(horizontal = 28.dp).padding(top = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cola", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    QueueChip(Icons.AutoMirrored.Rounded.PlaylistAdd, "Guardar") { saving = true }
+                    Text(tr("Cola"), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    QueueChip(Icons.AutoMirrored.Rounded.PlaylistAdd, tr("Guardar")) { saving = true }
                     Spacer(Modifier.width(8.dp))
-                    QueueChip(Icons.Rounded.ClearAll, "Limpiar") { vm.clearQueue() }
+                    QueueChip(Icons.Rounded.ClearAll, tr("Limpiar")) { vm.clearQueue() }
                 }
-                QueueLabel("Reproduciendo")
+                QueueLabel(tr("Reproduciendo"))
             }
         }
         if (current != null) {
             byId[current.songId]?.let { song ->
                 item {
                     QueueRow(song, onClick = {}, onRemove = { vm.removeFromQueue(current.index) }) {
-                        Icon(Icons.Rounded.GraphicEq, "Sonando", Modifier.size(22.dp))
+                        Icon(Icons.Rounded.GraphicEq, tr("Sonando"), Modifier.size(22.dp))
                     }
                 }
             }
         }
         item {
             QueueLabel(
-                if (from.isEmpty()) "A continuación" else "A continuación de: $from",
+                if (from.isEmpty()) tr("A continuación") else tr("A continuación de: %s", from),
                 Modifier.padding(horizontal = 28.dp),
             )
         }
         if (upNext.isEmpty()) {
-            item { Text("No hay más temas en la cola.", Modifier.padding(horizontal = 28.dp), color = Dim) }
+            item { Text(tr("No hay más temas en la cola."), Modifier.padding(horizontal = 28.dp), color = Dim) }
         }
         itemsIndexed(upNext, key = { _, entry -> "${entry.index}-${entry.songId}" }) { position, entry ->
             val song = byId[entry.songId] ?: return@itemsIndexed
@@ -607,7 +608,7 @@ private fun QueueRow(
     ) {
         if (onDragged != null) {
             Icon(
-                Icons.Rounded.DragHandle, "Arrastrar para reordenar",
+                Icons.Rounded.DragHandle, tr("Arrastrar para reordenar"),
                 Modifier
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
@@ -630,7 +631,7 @@ private fun QueueRow(
         Artwork(song.artwork, Modifier.size(44.dp))
         TitleBlock(song.title, song.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
         indicator?.invoke()
-        IconButton(onRemove) { Icon(Icons.Rounded.Close, "Quitar de la cola", tint = Dim) }
+        IconButton(onRemove) { Icon(Icons.Rounded.Close, tr("Quitar de la cola"), tint = Dim) }
     }
 }
 
@@ -771,11 +772,11 @@ private fun PlayButton(state: PlayerState, size: Dp, onClick: () -> Unit) {
         Crossfade(mode, animationSpec = tween(180), label = "playMode") { m ->
             when (m) {
                 2 -> CircularProgressIndicator(
-                    Modifier.size(size * 0.8f).semantics { contentDescription = "Cargando" },
+                    Modifier.size(size * 0.8f).semantics { contentDescription = tr("Cargando") },
                     color = Color.White, strokeWidth = 4.dp, trackColor = Color(0x33FFFFFF),
                 )
-                1 -> Icon(Icons.Rounded.Pause, "Pausar", Modifier.size(size), tint = Color.White)
-                else -> Icon(Icons.Rounded.PlayArrow, "Reproducir", Modifier.size(size), tint = Color.White)
+                1 -> Icon(Icons.Rounded.Pause, tr("Pausar"), Modifier.size(size), tint = Color.White)
+                else -> Icon(Icons.Rounded.PlayArrow, tr("Reproducir"), Modifier.size(size), tint = Color.White)
             }
         }
     }
@@ -879,7 +880,7 @@ private fun BottomActions(
     Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         // Letra a la izquierda, espejo del botón de la cola a la derecha; mismo estilo que los del medio.
         Row(Modifier.clip(CircleShape).background(Color(0x22FFFFFF))) {
-            PillButton(Icons.Rounded.Lyrics, "Letra", lyricsOpen, onLyrics)
+            PillButton(Icons.Rounded.Lyrics, tr("Letra"), lyricsOpen, onLyrics)
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Row(
@@ -887,12 +888,12 @@ private fun BottomActions(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (queueOpen) {
-                    PillButton(Icons.Rounded.Shuffle, "Aleatorio", state.shuffle, vm::toggleShuffle)
+                    PillButton(Icons.Rounded.Shuffle, tr("Aleatorio"), state.shuffle, vm::toggleShuffle)
                     PillDivider()
                     PillButton(
                         if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
                         else Icons.Rounded.Repeat,
-                        "Repetir",
+                        tr("Repetir"),
                         state.repeatMode != Player.REPEAT_MODE_OFF,
                         vm::cycleRepeat,
                     )
@@ -900,19 +901,19 @@ private fun BottomActions(
                     // La reproducción infinita se arma con la música del teléfono.
                     if (canAutoplay) {
                         PillDivider()
-                        PillButton(Icons.Rounded.AllInclusive, "Reproducción infinita", state.autoplay, vm::toggleAutoplay)
+                        PillButton(Icons.Rounded.AllInclusive, tr("Reproducción infinita"), state.autoplay, vm::toggleAutoplay)
                     }
                 } else {
-                    PillButton(Icons.Rounded.Headphones, "Salida de audio") { openBluetoothSettings(context) }
+                    PillButton(Icons.Rounded.Headphones, tr("Salida de audio")) { openBluetoothSettings(context) }
                     PillDivider()
-                    PillButton(Icons.Rounded.Person, "Ir al artista", onClick = onArtist)
+                    PillButton(Icons.Rounded.Person, tr("Ir al artista"), onClick = onArtist)
                     PillDivider()
-                    PillButton(Icons.Rounded.Timer, "Velocidad y temporizador", state.speed != 1f || sleepOn, onOptions)
+                    PillButton(Icons.Rounded.Timer, tr("Velocidad y temporizador"), state.speed != 1f || sleepOn, onOptions)
                 }
             }
         }
         Row(Modifier.clip(CircleShape).background(Color(0x22FFFFFF))) {
-            PillButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Cola de reproducción", queueOpen, onQueue)
+            PillButton(Icons.AutoMirrored.Rounded.FormatListBulleted, tr("Cola de reproducción"), queueOpen, onQueue)
         }
     }
     Text(device, Modifier.padding(top = 14.dp), fontSize = 12.sp, color = Dim, textAlign = TextAlign.Center)
@@ -951,7 +952,7 @@ private fun outputName(context: Context): String {
         AudioDeviceInfo.TYPE_USB_HEADSET,
     )
     val external = priority.firstNotNullOfOrNull { type -> outputs.firstOrNull { it.type == type } }
-    return external?.productName?.toString() ?: "Altavoz del teléfono"
+    return external?.productName?.toString() ?: tr("Altavoz del teléfono")
 }
 
 private fun openBluetoothSettings(context: Context) {

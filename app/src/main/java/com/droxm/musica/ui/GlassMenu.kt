@@ -1,5 +1,6 @@
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
@@ -204,7 +205,7 @@ private fun SourceRow(title: String, subtitle: String, selected: Boolean, badge:
                 Text(subtitle, Modifier.padding(top = 2.dp), fontSize = 12.sp, color = Color(0x99FFFFFF), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (selected) Icon(Icons.Rounded.Check, "Elegida", Modifier.padding(start = 12.dp).size(22.dp), tint = Pink)
+        if (selected) Icon(Icons.Rounded.Check, tr("Elegida"), Modifier.padding(start = 12.dp).size(22.dp), tint = Pink)
     }
 }
 
@@ -220,20 +221,20 @@ fun LyricsSourceSheet(
 ) {
     GlassDialog(onDismiss, tint = song.artwork) {
         Text(
-            "Fuente de la letra",
+            tr("Fuente de la letra"),
             Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 6.dp),
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xB3FFFFFF),
         )
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
             SourceRow(
-                "Automático",
-                if (current != null) "Según tu orden de prioridad · ahora: $current" else "Según tu orden de prioridad",
+                tr("Automático"),
+                if (current != null) tr("Según tu orden de prioridad · ahora: %s", tr(current)) else tr("Según tu orden de prioridad"),
                 forced == null,
             ) { onPick(null) }
             providers.forEach { provider ->
                 SourceRow(
-                    provider.name, provider.description, forced == provider.id,
-                    badge = if (provider.wordSync) "Por palabra" else null,
+                    tr(provider.name), tr(provider.description), forced == provider.id,
+                    badge = if (provider.wordSync) tr("Por palabra") else null,
                 ) { onPick(provider.id) }
             }
         }
@@ -280,26 +281,26 @@ fun SongSheet(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        QuickAction(Icons.AutoMirrored.Rounded.PlaylistPlay, "Siguiente", Modifier.weight(1f)) {
-                            done("Suena a continuación") { actions.playNext(song) }
+                        QuickAction(Icons.AutoMirrored.Rounded.PlaylistPlay, tr("Siguiente"), Modifier.weight(1f)) {
+                            done(tr("Suena a continuación")) { actions.playNext(song) }
                         }
-                        QuickAction(Icons.AutoMirrored.Rounded.QueueMusic, "A la cola", Modifier.weight(1f)) {
-                            done("Agregada a la cola") { actions.addToQueue(song) }
+                        QuickAction(Icons.AutoMirrored.Rounded.QueueMusic, tr("A la cola"), Modifier.weight(1f)) {
+                            done(tr("Agregada a la cola")) { actions.addToQueue(song) }
                         }
-                        QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist", Modifier.weight(1f)) { page = "playlists" }
+                        QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, tr("Playlist"), Modifier.weight(1f)) { page = "playlists" }
                         QuickAction(
                             if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            if (isFavorite) "Quitar" else "Favorita",
+                            if (isFavorite) tr("Quitar") else tr("Favorita"),
                             Modifier.weight(1f),
                             tint = if (isFavorite) Pink else Color.White,
                         ) {
-                            done(if (isFavorite) "Quitada de favoritos" else "Agregada a favoritos") { actions.toggleFavorite(song) }
+                            done(if (isFavorite) tr("Quitada de favoritos") else tr("Agregada a favoritos")) { actions.toggleFavorite(song) }
                         }
                     }
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(0.8.dp).background(Color(0x33FFFFFF)))
-                    GlassRow(Icons.Rounded.Person, "Ir al artista") { onDismiss(); actions.openArtist(song) }
-                    if (song.isLocal) GlassRow(Icons.Rounded.Album, "Ir al álbum") { onDismiss(); actions.openAlbum(song) }
-                    GlassRow(Icons.Rounded.Share, "Compartir") {
+                    GlassRow(Icons.Rounded.Person, tr("Ir al artista")) { onDismiss(); actions.openArtist(song) }
+                    if (song.isLocal) GlassRow(Icons.Rounded.Album, tr("Ir al álbum")) { onDismiss(); actions.openAlbum(song) }
+                    GlassRow(Icons.Rounded.Share, tr("Compartir")) {
                         onDismiss()
                         val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                         if (song.isLocal) {
@@ -312,19 +313,19 @@ fun SongSheet(
                             )
                         }
                         runCatching {
-                            context.startActivity(android.content.Intent.createChooser(send, "Compartir").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            context.startActivity(android.content.Intent.createChooser(send, tr("Compartir")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                     }
                     if (onRemove != null) {
-                        GlassRow(Icons.Rounded.RemoveCircleOutline, "Quitar de esta playlist") { onDismiss(); onRemove() }
+                        GlassRow(Icons.Rounded.RemoveCircleOutline, tr("Quitar de esta playlist")) { onDismiss(); onRemove() }
                     }
                 }
             } else {
                 PlaylistPicker(
                     song, actions.playlists,
                     onBack = { page = "menu" },
-                    onPick = { playlist -> done("Agregada a ${playlist.name}") { actions.addToPlaylist(playlist, song) } },
-                    onCreate = { name -> done("Playlist creada") { actions.createPlaylist(name, song) } },
+                    onPick = { playlist -> done(tr("Agregada a %s", playlist.name)) { actions.addToPlaylist(playlist, song) } },
+                    onCreate = { name -> done(tr("Playlist creada")) { actions.createPlaylist(name, song) } },
                 )
             }
         }
@@ -344,9 +345,9 @@ private fun PlaylistPicker(
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Volver"))
             }
-            Text("Agregar a una playlist", Modifier.padding(start = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Agregar a una playlist"), Modifier.padding(start = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         if (creating) {
             val focus = remember { FocusRequester() }
@@ -356,7 +357,7 @@ private fun PlaylistPicker(
                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0x26FFFFFF))
                         .border(0.8.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    if (name.isEmpty()) Text("Nombre de la playlist", color = Color(0x80FFFFFF), fontSize = 16.sp)
+                    if (name.isEmpty()) Text(tr("Nombre de la playlist"), color = Color(0x80FFFFFF), fontSize = 16.sp)
                     BasicTextField(
                         name, { name = it.take(60) },
                         Modifier.fillMaxWidth().focusRequester(focus),
@@ -372,10 +373,10 @@ private fun PlaylistPicker(
                     Modifier.clip(CircleShape).background(if (name.isBlank()) Color(0x26FFFFFF) else Color.White)
                         .clickable(enabled = name.isNotBlank()) { onCreate(name) }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
-                ) { Text("Crear", color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
+                ) { Text(tr("Crear"), color = if (name.isBlank()) Color(0x80FFFFFF) else Color.Black, fontWeight = FontWeight.SemiBold) }
             }
         } else {
-            GlassRow(Icons.Rounded.Add, "Nueva playlist") { creating = true }
+            GlassRow(Icons.Rounded.Add, tr("Nueva playlist")) { creating = true }
         }
         playlists.forEach { playlist ->
             val already = playlist.songs.any { it.id == song.id }
@@ -387,7 +388,7 @@ private fun PlaylistPicker(
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(playlist.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (already) "Ya está en esta playlist" else if (playlist.songs.size == 1) "1 canción" else "${playlist.songs.size} canciones",
+                        if (already) tr("Ya está en esta playlist") else if (playlist.songs.size == 1) tr("1 canción") else tr("%s canciones", playlist.songs.size),
                         fontSize = 12.sp, color = Color(0x99FFFFFF),
                     )
                 }
@@ -403,8 +404,8 @@ private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 @Composable
 fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.SleepState, speed: Float) {
     Column(Modifier.padding(vertical = 4.dp)) {
-        Text("Velocidad", Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontSize = 14.sp, color = Color(0xB3FFFFFF))
-        val speedNames = SPEEDS.map { if (it == 1f) "Normal" else "${it}x".replace(".0x", "x") }
+        Text(tr("Velocidad"), Modifier.padding(horizontal = 22.dp, vertical = 8.dp), fontSize = 14.sp, color = Color(0xB3FFFFFF))
+        val speedNames = SPEEDS.map { if (it == 1f) tr("Normal") else "${it}x".replace(".0x", "x") }
         Pills(
             speedNames.indices.toList(),
             SPEEDS.indexOfFirst { it == speed }.coerceAtLeast(0),
@@ -412,11 +413,11 @@ fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.S
             onSelect = { vm.setSpeed(SPEEDS[it]) },
         )
         Text(
-            if (sleep.active) "Temporizador: activo" else "Temporizador para dormir",
+            if (sleep.active) tr("Temporizador: activo") else tr("Temporizador para dormir"),
             Modifier.padding(horizontal = 22.dp, vertical = 8.dp).padding(top = 6.dp),
             fontSize = 14.sp, color = Color(0xB3FFFFFF),
         )
-        val options = listOf("Apagado", "15 min", "30 min", "45 min", "1 h", "Fin del tema")
+        val options = listOf(tr("Apagado"), "15 min", "30 min", "45 min", "1 h", tr("Fin del tema"))
         val selected = when {
             sleep.afterTrack -> 5
             sleep.endsAt == null -> 0
@@ -442,7 +443,7 @@ fun SpeedAndSleep(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.S
 fun PlayerOptionsSheet(vm: com.droxm.musica.MusicViewModel, sleep: com.droxm.musica.SleepState, onDismiss: () -> Unit) {
     val state by vm.player.collectAsStateWithLifecycle()
     GlassDialog(onDismiss) {
-        Text("Reproducción", Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Reproducción"), Modifier.padding(start = 22.dp, top = 22.dp, bottom = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         SpeedAndSleep(vm, sleep, state.speed)
         Spacer(Modifier.height(14.dp))
     }

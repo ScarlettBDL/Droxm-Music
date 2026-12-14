@@ -1,5 +1,6 @@
 package com.droxm.musica.playback
 
+import com.droxm.musica.i18n.tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,7 +13,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.droxm.musica.MainActivity
-import com.droxm.musica.R
 import com.droxm.musica.data.DownloadState
 import com.droxm.musica.data.Downloads
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +30,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.droxm.musica.data.Prefs.init(this)
         Downloads.init(this)
         createChannel()
         startForegroundWith(notification(Downloads.active.value))
@@ -82,10 +83,10 @@ class DownloadService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(R.string.download_notification_title))
+            .setContentTitle(tr("Descargando música"))
             .setContentText(
-                if (pending == 1) getString(R.string.download_notification_one)
-                else getString(R.string.download_notification_many, pending)
+                if (pending == 1) tr("1 canción en curso")
+                else tr("%s canciones en curso", pending)
             )
             .setContentIntent(open)
             .setOngoing(true)
@@ -100,7 +101,7 @@ class DownloadService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL,
-                getString(R.string.download_notification_channel),
+                tr("Descargas"),
                 NotificationManager.IMPORTANCE_LOW,
             )
         )

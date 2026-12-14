@@ -1,6 +1,7 @@
 // Disposición inspirada en BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0.
 package com.droxm.musica.ui
 
+import com.droxm.musica.i18n.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -94,12 +95,12 @@ fun ScreenHeader(
         actions()
         LocalOpenSettings.current?.let { openSettings ->
             IconButton(openSettings) {
-                Icon(Icons.Rounded.Settings, "Ajustes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Settings, tr("Ajustes"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (accountName == null) {
             Button(onAccount, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                Text("Iniciar sesión", maxLines = 1)
+                Text(tr("Iniciar sesión"), maxLines = 1)
             }
         } else {
             AccountButton(accountName, onAccount)
@@ -121,9 +122,9 @@ fun SignInBanner(onSignIn: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Icon(Icons.Rounded.AccountCircle, null, Modifier.size(38.dp), MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("Conectá tu cuenta", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(tr("Conectá tu cuenta"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(
-                "Tus playlists y recomendaciones de YouTube Music.",
+                tr("Tus playlists y recomendaciones de YouTube Music."),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -210,7 +211,7 @@ fun CatalogRow(
             if (onForget != null) ForgetButton(onForget)
             else IconButton({ menu = true }) {
                 Icon(
-                    Icons.Rounded.MoreVert, "Más opciones",
+                    Icons.Rounded.MoreVert, tr("Más opciones"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -225,7 +226,7 @@ fun CatalogRow(
 @Composable
 private fun ForgetButton(onClick: () -> Unit) {
     IconButton(onClick) {
-        Icon(Icons.Rounded.Close, "Quitar de recientes", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.Close, tr("Quitar de recientes"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -311,7 +312,7 @@ private fun ShelfHeader(shelf: Shelf, actions: CatalogActions) {
             )
             val more = shelf.moreId
             if (more != null) {
-                TextButton({ actions.openPage(more, shelf.moreParams) }) { Text("Ver todo") }
+                TextButton({ actions.openPage(more, shelf.moreParams) }) { Text(tr("Ver todo")) }
             }
         }
     }
@@ -474,7 +475,7 @@ fun LazyListScope.loadStatus(loading: Boolean, error: String?, onRetry: () -> Un
         item { SkeletonShelf() }
     }
     if (error != null) {
-        item { Message(error) { Button(onRetry) { Text("Reintentar") } } }
+        item { Message(error) { Button(onRetry) { Text(tr("Reintentar")) } } }
     }
 }
 
@@ -494,7 +495,7 @@ fun AccountButton(name: String, onClick: () -> Unit) {
                 Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x33FFFFFF), Color(0x99FFFFFF))),
                 CircleShape,
             )
-            .clickable(interactionSource = press, indication = null, onClickLabel = "Cuentas", onClick = onClick),
+            .clickable(interactionSource = press, indication = null, onClickLabel = tr("Cuentas"), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(

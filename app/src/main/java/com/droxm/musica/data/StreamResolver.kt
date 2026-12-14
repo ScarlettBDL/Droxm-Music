@@ -1,6 +1,7 @@
 // Resolutor propio inspirado en BitChord (GPL-3.0): pide el audio a InnerTube.
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.tr
 import com.droxm.musica.auth.AuthStore
 import com.droxm.musica.auth.Session
 import java.io.IOException
@@ -183,7 +184,7 @@ object StreamResolver {
             }
         }
         // Ningún cliente dio una URL que sirva: se avisa y se espera un rato antes de volver a golpear a YouTube.
-        val message = last?.message?.let { "No se pudo obtener el audio: $it" } ?: NO_AUDIO_MESSAGE
+        val message = last?.message?.let { tr("No se pudo obtener el audio: %s", it) } ?: NO_AUDIO_MESSAGE
         // Los reintentos del reproductor repiten este mismo motivo.
         blocked[videoId] = Blocked(System.currentTimeMillis() + BLOCK_MS, message)
         throw IOException(message)
@@ -230,7 +231,7 @@ object StreamResolver {
     private class Blocked(val until: Long, val message: String)
     private val blocked = ConcurrentHashMap<String, Blocked>()
     private const val BLOCK_MS = 45_000L
-    private const val NO_AUDIO_MESSAGE = "YouTube no dio un audio que se pueda reproducir"
+    private val NO_AUDIO_MESSAGE get() = tr("YouTube no dio un audio que se pueda reproducir")
 
     /** El cliente que debe acompañar la descarga de bytes de [url]. */
     fun mediaHeadersFor(url: String): Map<String, String> = clientFor(url).let { client ->

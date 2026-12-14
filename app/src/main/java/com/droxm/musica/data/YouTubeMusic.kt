@@ -1,5 +1,7 @@
 package com.droxm.musica.data
 
+import com.droxm.musica.i18n.I18n
+import com.droxm.musica.i18n.tr
 import com.droxm.musica.auth.AuthStore
 import com.droxm.musica.auth.Session
 import java.io.IOException
@@ -62,7 +64,7 @@ object YouTubeMusic {
         collect(response, "activeAccountHeaderRenderer", headers)
         headers.firstOrNull()?.optJSONObject("accountName")?.optJSONArray("runs")
             ?.optJSONObject(0)?.optString("text")?.takeIf { it.isNotBlank() }
-            ?: throw IOException("YouTube no reconoció la sesión")
+            ?: throw IOException(tr("YouTube no reconoció la sesión"))
     }
 
     private fun baseBody(session: Session?): JSONObject {
@@ -72,7 +74,7 @@ object YouTubeMusic {
         val client = JSONObject()
             .put("clientName", "WEB_REMIX")
             .put("clientVersion", "1.$version.01.00")
-            .put("hl", Locale.getDefault().language.ifEmpty { "es" })
+            .put("hl", I18n.language)
             .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "AR")
         visitorData?.let { client.put("visitorData", it) }
         val context = JSONObject().put("client", client)
