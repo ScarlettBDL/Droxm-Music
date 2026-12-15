@@ -14,12 +14,29 @@ object Ttml {
         return LyricsResult(source, lines, if (lines.any { it.words.isNotEmpty() }) Sync.WORD else Sync.LINE)
     }
 
+    /** Lo que traiga el documento: sincronizado si hay tiempos, y si no, sus párrafos como texto. */
+    fun result(source: String, xml: String): LyricsResult? = parseResult(source, xml)
+        ?: parsePlain(xml).takeIf { it.isNotEmpty() }?.let { LyricsResult(source, it, Sync.NONE) }
+
+    /** Texto de los párrafos, sin tiempos: hay catálogos que publican TTML sin sincronizar. */
+    fun parsePlain(xml: String): List<LyricLine> {
+        val root = document(xml) ?: return emptyList()
+        val paragraphs = mutableListOf<Element>()
+        collect(root, "p", paragraphs)
+        return paragraphs.mapNotNull { paragraph ->
+            val text = paragraph.textContent.orEmpty().replace(Regex("\\s+"), " ").trim()
+            if (text.isEmpty()) null else LyricLine(0, text)
+        }
+    }
+
+    private fun document(xml: String): Element? = runCatching {
+        val factory = DocumentBuilderFactory.newInstance()
+        runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        factory.newDocumentBuilder().parse(InputSource(StringReader(xml))).documentElement
+    }.getOrNull()
+
     fun parse(xml: String): List<LyricLine> {
-        val root = runCatching {
-            val factory = DocumentBuilderFactory.newInstance()
-            runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            factory.newDocumentBuilder().parse(InputSource(StringReader(xml))).documentElement
-        }.getOrNull() ?: return emptyList()
+        val root = document(xml) ?: return emptyList()
 
         val paragraphs = mutableListOf<Element>()
         collect(root, "p", paragraphs)

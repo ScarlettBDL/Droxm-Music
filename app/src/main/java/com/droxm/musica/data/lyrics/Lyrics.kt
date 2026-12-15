@@ -10,20 +10,21 @@ object Lyrics {
     /**
      * Todas las fuentes que existen, en su prioridad de fábrica. Agregar una nueva es registrarla acá.
      * Las que no se pudieron verificar o no tienen acceso legítimo quedan ocultas: no se consultan.
+     * Portato se oculta sola mientras falte la clave de su API (ver `PortatoConfig`).
      */
     private val catalog: List<LyricsProvider> by lazy {
         listOf(
-            UnavailableProvider("lrcred", "lrc.red", "Sin endpoint verificado"),
-            UnavailableProvider("binilyrics", "BiniLyrics", "Sin endpoint verificado"),
+            LrcRedProvider(),
+            BiniLyricsProvider(),
             BetterLyricsProvider(),
-            UnavailableProvider("betterlyrics-portato", "BetterLyrics Portato", "Sin endpoint verificado"),
+            PortatoProvider(),
             LyricsPlusProvider(),
-            UnavailableProvider("unison", "Unison", "Sin endpoint verificado"),
+            UnisonProvider(),
             YouTubeCaptionsProvider { session() },
             YouTubeMusicLyricsProvider { session() },
             KuGouProvider(),
             LrcLibProvider(),
-            UnavailableProvider("genius", "Genius", "Solo con acceso oficial; no se extrae su texto"),
+            GeniusProvider(),
         )
     }
 

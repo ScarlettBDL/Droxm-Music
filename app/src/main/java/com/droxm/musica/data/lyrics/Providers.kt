@@ -15,6 +15,27 @@ internal fun cleanTitle(title: String): String =
         .replace(Regex("""\s+-\s+(official|remaster).*$""", RegexOption.IGNORE_CASE), "")
         .trim()
 
+/** Minúsculas, sin acentos ni paréntesis: sirve para comparar títulos entre catálogos. */
+internal fun norm(text: String): String {
+    val flat = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+        .replace(Regex("""\p{Mn}+"""), "")
+        .lowercase()
+        .replace(Regex("""[(\[][^)\]]*[)\]]"""), " ")
+    return flat.replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+}
+
+/** 2 si el título es el mismo, 1 si uno contiene al otro, 0 si no se parecen. */
+internal fun titleScore(wanted: String, candidate: String): Int = when {
+    wanted.isEmpty() || candidate.isEmpty() -> 0
+    wanted == candidate -> 2
+    wanted.contains(candidate) || candidate.contains(wanted) -> 1
+    else -> 0
+}
+
+/** True si la duración del candidato (en segundos) encaja con la conocida; sin duración no filtra. */
+internal fun durationFits(seconds: Double, durationMs: Long): Boolean =
+    durationMs <= 0 || seconds <= 0 || abs(seconds * 1000 - durationMs) < 4_000
+
 /** LRCLIB: base abierta de letras (con tiempos por línea y texto simple). https://lrclib.net */
 class LrcLibProvider : LyricsProvider {
     override val id = "lrclib"
