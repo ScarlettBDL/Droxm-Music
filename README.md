@@ -80,19 +80,6 @@ gradle :app:testDebugUnitTest # tests
 
 El workflow **Build APK** compila en cada push y sube el APK como artefacto; **Tests** corre las pruebas unitarias.
 
-### Firma
-
-Sin secretos configurados se firma con `keystore/***REMOVIDO***`, una clave **temporal y pública** solo para que compile. Para distribuir hay que cargar en el repo estos secretos de GitHub:
-
-| Secreto | Contenido |
-| --- | --- |
-| `KEYSTORE_BASE64` | El keystore propio, en base64 |
-| `KEYSTORE_PASSWORD` | Contraseña del keystore |
-| `KEY_ALIAS` | Alias de la clave (opcional: usa el primero que haya) |
-| `KEY_PASSWORD` | Contraseña de la clave (opcional) |
-
-Cambiar de clave obliga a desinstalar la versión anterior, así que conviene fijarla antes del primer release.
-
 ### Estructura
 
 | Carpeta | Qué hace |
