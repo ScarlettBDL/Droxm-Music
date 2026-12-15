@@ -2,29 +2,55 @@
 
 ## 1.0 — 2026-12-15
 
-Primera versión publicada.
+Primera versión pública.
+
+### Escuchar
+- Inicio, Explorar y búsqueda con el catálogo real de YouTube Music: canciones, álbumes, playlists y artistas.
+- Tu biblioteca de la cuenta (playlists, álbumes y artistas) y tu música local en una sección aparte.
+- Reproductor completo: cola, aleatorio, repetir, favoritos y controles en la notificación.
+- **Transición suave** (crossfade) configurable entre canciones, **temporizador de apagado**, control de velocidad y **salto de silencios**.
+- **Reproducción infinita**: al terminar la cola sigue con música del teléfono.
+- Varias cuentas de YouTube Music con cambio rápido entre ellas.
+- Opción para ocultar los estantes de videos musicales.
+- Sigue sonando en segundo plano, con permiso de batería sin límites.
 
 ### Letras
-- Fuentes nuevas: **lrc.red**, **BiniLyrics**, **Unison** y **Genius**, además de las que ya estaban (Better Lyrics, LyricsPlus, YouTube, Kugou y LRCLIB).
+- Fuentes nuevas: **lrc.red**, **BiniLyrics**, **Unison** y **Genius**, además de Better Lyrics, LyricsPlus, YouTube, YouTube Music, Kugou y LRCLIB.
+- Orden de prioridad configurable y opción de **preferir la sincronización por palabra**.
 - **Portato** implementado (formato QRC); queda oculto hasta configurar una clave de su API.
 - Si una letra llega sin tiempos (TTML sin sincronizar), se muestra como texto en lugar de perderse.
-- El orden de las fuentes se elige desde Ajustes.
+- Aviso de privacidad: al ver una letra se envían el título y el artista a las fuentes activas.
 
-### Primeros pasos
-- **Pantalla de bienvenida** con los permisos de segundo plano y notificaciones, y el inicio de sesión.
-- **Aviso de versiones nuevas** consultando los releases de GitHub, con opción de recordar más tarde y de buscar a mano desde Ajustes.
+### Descargas y sin internet
+- Descarga canciones, playlists o álbumes: todas, de un artista, de un álbum o eligiendo una por una.
+- Los archivos se guardan en `Music/Droxm` con título, artista, álbum y carátula, en MP4, WebM y FLAC.
+- Opción de **descargar solo con wifi** y marca ✓ en las canciones ya descargadas.
+- **Modo offline**: la sección *Offline* muestra lo descargado y lo guardado en caché, y suena sin conexión.
 
-### Aspecto
+### Widgets y accesos directos
+- **Widget del reproductor** con estilo vidrio líquido: carátula, anterior, reproducir, siguiente, aleatorio y me gusta.
+- **Widget de playlist** para cualquiera de tus playlists, álbumes, favoritos o descargas: un toque y suena.
+- Acceso directo a una playlist en la pantalla de inicio.
+
+### Listas
+- Playlists propias: crear, renombrar, reordenar, exportar e importar (TXT o CSV).
+- Barra de acciones en cada playlist o álbum: agregar, aleatorio, reproducir, buscar dentro de la lista y más.
+- Menú por canción (también manteniendo apretado) y gestos en el mini reproductor.
+
+### Personalización
+- Interfaz de **vidrio líquido**, con color de acento y fondo del reproductor a elección.
+- Carátula en alta calidad y vibración al mantener apretada una canción.
+- **10 idiomas**: español, English, Português, Français, Deutsch, Italiano, हिन्दी, Bahasa Indonesia, 日本語 y 中文（简体）.
 - **Ícono nuevo**: auriculares con anillos, adaptativo y con versión monocromática.
-- **10 idiomas** completos: español, inglés, portugués, francés, alemán, italiano, japonés, hindi, indonesio y chino (simplificado). Los tests fallan si falta una traducción.
 
-### Reproductor y descargas
-- Cola, aleatorio, repetir, favoritos y controles en la notificación.
-- Crossfade, temporizador de apagado y salto de silencios.
-- Descargas con etiquetado MP4, WebM y FLAC en `Music/Droxm`, modo offline y caché.
-- Widgets de reproductor y de playlist, y accesos directos a listas.
-- Varias cuentas de YouTube Music con cambio rápido.
+### Primeros pasos y ajustes
+- **Pantalla de bienvenida** que guía con los permisos de segundo plano y notificaciones, y con el inicio de sesión.
+- **Aviso de versiones nuevas** desde GitHub (cada 6 horas), con las novedades, opción de recordar más tarde y búsqueda manual desde Ajustes.
+- Borrar historial de reproducción y búsquedas recientes.
+- Vaciar la caché de imágenes y catálogo.
+- Compartir y reiniciar el registro de reproducción para revisar fallos.
 
 ### Base
 - Kotlin + Jetpack Compose, Media3 (ExoPlayer y MediaSession), Coil y OkHttp.
 - Android 8.0 (API 26) o superior.
+- Licencia GPL-3.0, con partes adaptadas de BitChord.
