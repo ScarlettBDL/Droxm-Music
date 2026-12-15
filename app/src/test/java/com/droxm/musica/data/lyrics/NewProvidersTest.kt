@@ -133,7 +133,7 @@ class QrcTest {
 [5767,324]Wanderlust (5767,109)- (5876,106)The (5982,109)Weeknd(6091,0)
 [6091,2858]Lyrics (6091,125)by：(6216,117)QUENNEVILLE
 [12765,752]The (12765,487)Weeknd：(13252,265)
-[20000,1000]Let (20000,300)it (20300,300)come (20600,400)
+[20000,1000]Let (20000,300)it (20300,300)come(20600,400)
 "/></LyricInfo></QrcInfos>"""
 
     @Test fun leePalabrasYSaltaCreditosYPrefijos() {
