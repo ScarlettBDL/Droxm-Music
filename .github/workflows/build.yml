@@ -25,7 +25,8 @@ jobs:
             fi
             echo "Firmando con la clave propia (alias: $KEY_ALIAS)."
           else
-            echo "::warning::Falta el secreto KEYSTORE_BASE64: se firma con la clave temporal."
+            echo "::error::Falta el secreto KEYSTORE_BASE64: no se puede firmar el APK."
+            exit 1
           fi
       - run: gradle :app:assembleRelease --stacktrace
         env:

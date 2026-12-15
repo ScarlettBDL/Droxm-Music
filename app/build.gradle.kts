@@ -14,8 +14,8 @@ android {
         versionCode = 100
         versionName = "1.0"
     }
-    // La firma real viene de variables de entorno (secretos de GitHub); sin ellas se usa
-    // la clave TEMPORAL y pública del repo, solo para que compile.
+    // La firma sale de variables de entorno (secretos de GitHub). Sin ellas el APK de
+    // release se genera sin firmar: no hay ninguna clave de respaldo dentro del repo.
     val realKeystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
         create("release") {
@@ -24,18 +24,12 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("KEYSTORE_PASSWORD")
-            } else {
-                storeFile = rootProject.file("keystore/***REMOVIDO***")
-                storeType = "PKCS12"
-                storePassword = "***REMOVIDO***"
-                keyAlias = "droxm"
-                keyPassword = "***REMOVIDO***"
             }
         }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (realKeystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
