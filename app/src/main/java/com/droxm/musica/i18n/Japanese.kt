@@ -605,4 +605,50 @@ internal val Japanese: Map<String, String> = mapOf(
         "YouTube Music のプレイリストを表示するにはアプリでログインしてください。",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "プレイリストはまだありません。アプリで開くとここに表示されます。",
+    "Bienvenido a Droxm Music" to
+        "Droxm Music へようこそ",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "ダウンロード、歌詞、オフラインモード、ウィジェットに対応した、シンプルな YouTube Music アプリです。",
+    "Que la música no se corte" to
+        "音楽が途切れないように",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "画面を消しても再生を続けるには、Droxm Music にバックグラウンド実行の許可が必要です。",
+    "Controlá todo desde la notificación" to
+        "通知からすべて操作",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "通知から一時停止、曲の切り替え、ダウンロードの進行状況の確認ができます。",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "再生には YouTube Music のアカウントが必要です。ログインしないと曲は再生できません。",
+    "Empezar" to
+        "はじめる",
+    "Permitir segundo plano" to
+        "バックグラウンドを許可",
+    "Permitir notificaciones" to
+        "通知を許可",
+    "Entrar" to
+        "入る",
+    "Cuenta conectada: %s" to
+        "接続済みアカウント: %s",
+    "Permitido" to
+        "許可済み",
+    "Omitir" to
+        "スキップ",
+    "Nueva versión disponible" to
+        "新しいバージョンがあります",
+    "Versión %s (tenés la %s)" to
+        "バージョン %s（現在は %s）",
+    "Novedades" to
+        "新機能",
+    "Esta versión no trae notas." to
+        "このバージョンにリリースノートはありません。",
+    "Recordar más tarde" to
+        "後で通知",
+    "Buscar actualizaciones" to
+        "アップデートを確認",
+    "Buscando…" to
+        "確認中…",
+    "Ya tenés la última versión" to
+        "最新バージョンです",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "アップデートを確認できませんでした。接続を確認してください。",
 )

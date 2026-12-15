@@ -605,4 +605,50 @@ internal val French: Map<String, String> = mapOf(
         "Connectez-vous dans l’application pour voir vos playlists YouTube Music.",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "Pas encore de playlists. Ouvrez-en une dans l’application et elle apparaîtra ici.",
+    "Bienvenido a Droxm Music" to
+        "Bienvenue sur Droxm Music",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "Écoutez YouTube Music avec téléchargements, paroles, mode hors ligne et widgets, dans une appli simple.",
+    "Que la música no se corte" to
+        "Pour que la musique ne s’arrête pas",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "Pour continuer à jouer écran éteint, Droxm Music a besoin de l’autorisation de fonctionner en arrière-plan.",
+    "Controlá todo desde la notificación" to
+        "Tout contrôler depuis la notification",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "Avec les notifications, vous pouvez mettre en pause, changer de titre et suivre vos téléchargements.",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "Droxm Music a besoin d’un compte YouTube Music pour lire. Sans connexion, les titres échouent.",
+    "Empezar" to
+        "Commencer",
+    "Permitir segundo plano" to
+        "Autoriser l’arrière-plan",
+    "Permitir notificaciones" to
+        "Autoriser les notifications",
+    "Entrar" to
+        "Entrer",
+    "Cuenta conectada: %s" to
+        "Compte connecté : %s",
+    "Permitido" to
+        "Autorisé",
+    "Omitir" to
+        "Passer",
+    "Nueva versión disponible" to
+        "Nouvelle version disponible",
+    "Versión %s (tenés la %s)" to
+        "Version %s (vous avez la %s)",
+    "Novedades" to
+        "Nouveautés",
+    "Esta versión no trae notas." to
+        "Cette version n’a pas de notes.",
+    "Recordar más tarde" to
+        "Me le rappeler plus tard",
+    "Buscar actualizaciones" to
+        "Rechercher des mises à jour",
+    "Buscando…" to
+        "Recherche…",
+    "Ya tenés la última versión" to
+        "Vous avez la dernière version",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "Impossible de rechercher les mises à jour. Vérifiez la connexion.",
 )

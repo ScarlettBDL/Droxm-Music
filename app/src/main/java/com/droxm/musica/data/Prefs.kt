@@ -45,6 +45,11 @@ object Prefs {
     private val _skipSilence = MutableStateFlow(false)
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
 
+    private val _onboarded = MutableStateFlow(true)
+
+    /** La pantalla de bienvenida ya se completó. Arranca en true para no parpadear antes de leerlo. */
+    val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
+
     private val _wifiOnly = MutableStateFlow(false)
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
 
@@ -72,6 +77,7 @@ object Prefs {
         _hiResArt.value = p.getBoolean("hiResArt", true)
         _haptics.value = p.getBoolean("haptics", true)
         _skipSilence.value = p.getBoolean("skipSilence", false)
+        _onboarded.value = p.getBoolean("onboarded", false)
         _wifiOnly.value = p.getBoolean("wifiOnly", false)
         _crossfade.value = p.getInt("crossfade", 0)
         _lyricsOrder.value = p.getString("lyricsOrder", "").orEmpty().split(',').filter { it.isNotBlank() }
@@ -91,6 +97,7 @@ object Prefs {
     fun setHideVideos(on: Boolean) { _hideVideos.value = on; prefs?.edit()?.putBoolean("hideVideos", on)?.apply() }
     fun setHiResArt(on: Boolean) { _hiResArt.value = on; prefs?.edit()?.putBoolean("hiResArt", on)?.apply() }
     fun setHaptics(on: Boolean) { _haptics.value = on; prefs?.edit()?.putBoolean("haptics", on)?.apply() }
+    fun setOnboarded(done: Boolean) { _onboarded.value = done; prefs?.edit()?.putBoolean("onboarded", done)?.apply() }
     fun setWifiOnly(on: Boolean) { _wifiOnly.value = on; prefs?.edit()?.putBoolean("wifiOnly", on)?.apply() }
     fun setCrossfade(seconds: Int) { _crossfade.value = seconds; prefs?.edit()?.putInt("crossfade", seconds)?.apply() }
     fun setSkipSilence(on: Boolean) { _skipSilence.value = on; prefs?.edit()?.putBoolean("skipSilence", on)?.apply() }

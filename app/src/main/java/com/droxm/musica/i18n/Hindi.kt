@@ -605,4 +605,50 @@ internal val Hindi: Map<String, String> = mapOf(
         "अपनी YouTube Music प्लेलिस्ट देखने के लिए ऐप में साइन इन करें।",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "अभी कोई प्लेलिस्ट नहीं है। ऐप में कोई खोलें, वह यहाँ दिखेगी।",
+    "Bienvenido a Droxm Music" to
+        "Droxm Music में आपका स्वागत है",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "डाउनलोड, लिरिक्स, ऑफ़लाइन मोड और विजेट के साथ YouTube Music सुनें, एक सरल ऐप में।",
+    "Que la música no se corte" to
+        "ताकि संगीत न रुके",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "स्क्रीन बंद होने पर भी चलते रहने के लिए Droxm Music को बैकग्राउंड में चलने की अनुमति चाहिए।",
+    "Controlá todo desde la notificación" to
+        "सब कुछ नोटिफ़िकेशन से नियंत्रित करें",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "नोटिफ़िकेशन से आप रोक सकते हैं, गाना बदल सकते हैं और डाउनलोड की प्रगति देख सकते हैं।",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "चलाने के लिए Droxm Music को YouTube Music खाता चाहिए। साइन इन के बिना गाने नहीं चलेंगे।",
+    "Empezar" to
+        "शुरू करें",
+    "Permitir segundo plano" to
+        "बैकग्राउंड की अनुमति दें",
+    "Permitir notificaciones" to
+        "नोटिफ़िकेशन की अनुमति दें",
+    "Entrar" to
+        "अंदर जाएँ",
+    "Cuenta conectada: %s" to
+        "खाता जुड़ा: %s",
+    "Permitido" to
+        "अनुमति मिली",
+    "Omitir" to
+        "छोड़ें",
+    "Nueva versión disponible" to
+        "नया संस्करण उपलब्ध है",
+    "Versión %s (tenés la %s)" to
+        "संस्करण %s (आपके पास %s है)",
+    "Novedades" to
+        "नया क्या है",
+    "Esta versión no trae notas." to
+        "इस संस्करण के लिए कोई नोट नहीं है।",
+    "Recordar más tarde" to
+        "बाद में याद दिलाएँ",
+    "Buscar actualizaciones" to
+        "अपडेट खोजें",
+    "Buscando…" to
+        "खोज रहे हैं…",
+    "Ya tenés la última versión" to
+        "आपके पास नवीनतम संस्करण है",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "अपडेट नहीं खोजे जा सके। कनेक्शन जाँचें।",
 )

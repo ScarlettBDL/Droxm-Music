@@ -605,4 +605,50 @@ internal val Portuguese: Map<String, String> = mapOf(
         "Entre na sua conta no app para ver suas playlists do YouTube Music.",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "Ainda não há playlists. Abra uma no app e ela vai aparecer aqui.",
+    "Bienvenido a Droxm Music" to
+        "Bem-vindo ao Droxm Music",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "Ouça o YouTube Music com downloads, letras, modo offline e widgets, em um app simples.",
+    "Que la música no se corte" to
+        "Para a música não parar",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "Para continuar tocando com a tela desligada, o Droxm Music precisa de permissão para rodar em segundo plano.",
+    "Controlá todo desde la notificación" to
+        "Controle tudo pela notificação",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "Com as notificações você pode pausar, trocar de faixa e acompanhar o progresso dos downloads.",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "O Droxm Music precisa de uma conta do YouTube Music para tocar. Sem entrar, as músicas falham.",
+    "Empezar" to
+        "Começar",
+    "Permitir segundo plano" to
+        "Permitir segundo plano",
+    "Permitir notificaciones" to
+        "Permitir notificações",
+    "Entrar" to
+        "Entrar",
+    "Cuenta conectada: %s" to
+        "Conta conectada: %s",
+    "Permitido" to
+        "Permitido",
+    "Omitir" to
+        "Pular",
+    "Nueva versión disponible" to
+        "Nova versão disponível",
+    "Versión %s (tenés la %s)" to
+        "Versão %s (você tem a %s)",
+    "Novedades" to
+        "Novidades",
+    "Esta versión no trae notas." to
+        "Esta versão não tem notas.",
+    "Recordar más tarde" to
+        "Lembrar mais tarde",
+    "Buscar actualizaciones" to
+        "Buscar atualizações",
+    "Buscando…" to
+        "Buscando…",
+    "Ya tenés la última versión" to
+        "Você já tem a versão mais recente",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "Não foi possível buscar atualizações. Verifique a conexão.",
 )

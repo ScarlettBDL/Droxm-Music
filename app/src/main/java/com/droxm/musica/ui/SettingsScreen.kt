@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -388,6 +389,30 @@ fun SettingsScreen(
             tr("Acerca de"),
             {
                 Tile(Icons.Rounded.Info, Color(0xFF8E8E93), "Droxm Music", if (version.isNotBlank()) tr("Versión %s", version) else null)
+            },
+            {
+                var checking by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                Tile(
+                    Icons.Rounded.SystemUpdate, Color(0xFF34C759), tr("Buscar actualizaciones"),
+                    if (checking) tr("Buscando…") else null,
+                    onClick = {
+                        if (!checking) {
+                            checking = true
+                            scope.launch {
+                                val result = com.droxm.musica.update.UpdateChecker.checkNow(context)
+                                checking = false
+                                when (result) {
+                                    com.droxm.musica.update.CheckResult.UP_TO_DATE ->
+                                        android.widget.Toast.makeText(context, tr("Ya tenés la última versión"), android.widget.Toast.LENGTH_SHORT).show()
+                                    com.droxm.musica.update.CheckResult.FAILED ->
+                                        android.widget.Toast.makeText(context, tr("No se pudo buscar actualizaciones. Revisá la conexión."), android.widget.Toast.LENGTH_SHORT).show()
+                                    com.droxm.musica.update.CheckResult.NEWER -> Unit
+                                }
+                            }
+                        }
+                    },
+                )
             },
             {
                 Tile(Icons.Rounded.BugReport, Color(0xFF8E8E93), tr("Compartir registro"), tr("Para revisar fallos de reproducción"), onClick = {

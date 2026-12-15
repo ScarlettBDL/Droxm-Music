@@ -605,4 +605,50 @@ internal val English: Map<String, String> = mapOf(
         "Sign in to the app to see your YouTube Music playlists.",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "No playlists yet. Open one in the app and it will show up here.",
+    "Bienvenido a Droxm Music" to
+        "Welcome to Droxm Music",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "Listen to YouTube Music with downloads, lyrics, offline mode and widgets, in one simple app.",
+    "Que la música no se corte" to
+        "Keep the music going",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "To keep playing with the screen off, Droxm Music needs permission to run in the background.",
+    "Controlá todo desde la notificación" to
+        "Control everything from the notification",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "With notifications you can pause, skip tracks and follow the progress of your downloads.",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "Droxm Music needs a YouTube Music account to play. Without signing in, songs fail.",
+    "Empezar" to
+        "Get started",
+    "Permitir segundo plano" to
+        "Allow background activity",
+    "Permitir notificaciones" to
+        "Allow notifications",
+    "Entrar" to
+        "Enter",
+    "Cuenta conectada: %s" to
+        "Account connected: %s",
+    "Permitido" to
+        "Allowed",
+    "Omitir" to
+        "Skip",
+    "Nueva versión disponible" to
+        "New version available",
+    "Versión %s (tenés la %s)" to
+        "Version %s (you have %s)",
+    "Novedades" to
+        "What’s new",
+    "Esta versión no trae notas." to
+        "This version has no notes.",
+    "Recordar más tarde" to
+        "Remind me later",
+    "Buscar actualizaciones" to
+        "Check for updates",
+    "Buscando…" to
+        "Checking…",
+    "Ya tenés la última versión" to
+        "You have the latest version",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "Couldn't check for updates. Check your connection.",
 )

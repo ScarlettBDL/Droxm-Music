@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -93,7 +94,7 @@ fun MusicApp(vm: MusicViewModel) {
     ) { granted = isGranted() }
     // Al abrir solo se piden los permisos generales; el de leer música se pide en "Local".
     val startPermissions = buildList {
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        // Las notificaciones se piden en la bienvenida.
         if (Build.VERSION.SDK_INT <= 28) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
     val requestAudio = { launcher.launch(arrayOf(audioPermission)) }
@@ -154,6 +155,13 @@ fun MusicApp(vm: MusicViewModel) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var playingFrom by rememberSaveable { mutableStateOf("") }
     var loggingIn by rememberSaveable { mutableStateOf(false) }
+    val onboarded by com.droxm.musica.data.Prefs.onboarded.collectAsStateWithLifecycle()
+    val newRelease by com.droxm.musica.update.UpdateChecker.available.collectAsStateWithLifecycle()
+    val updateScope = rememberCoroutineScope()
+    // Al abrir la app (o volver a ella) se busca una versión nueva, como mucho cada 6 horas.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        updateScope.launch { com.droxm.musica.update.UpdateChecker.checkIfDue(context) }
+    }
     var accountDialog by remember { mutableStateOf(false) }
     val account by vm.account.collectAsStateWithLifecycle()
 
@@ -477,6 +485,30 @@ fun MusicApp(vm: MusicViewModel) {
                     onClose = { expanded = false },
                 )
             }
+        }
+
+        if (onboarded) newRelease?.let { release ->
+            UpdateDialog(
+                release, com.droxm.musica.update.UpdateChecker.installedVersion(context),
+                onDownload = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl ?: release.pageUrl))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                    com.droxm.musica.update.UpdateChecker.dismiss()
+                },
+                onLater = { com.droxm.musica.update.UpdateChecker.remindLater(context) },
+            )
+        }
+
+        if (!onboarded) {
+            Welcome(
+                signedInAs = account.name,
+                onLogin = { loggingIn = true },
+                onFinish = { com.droxm.musica.data.Prefs.setOnboarded(true) },
+            )
         }
 
         if (loggingIn) {

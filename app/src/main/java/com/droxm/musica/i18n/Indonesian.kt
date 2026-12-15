@@ -605,4 +605,50 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Masuk di aplikasi untuk melihat playlist YouTube Music Anda.",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "Belum ada playlist. Buka salah satu di aplikasi dan akan muncul di sini.",
+    "Bienvenido a Droxm Music" to
+        "Selamat datang di Droxm Music",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "Dengarkan YouTube Music dengan unduhan, lirik, mode offline, dan widget dalam satu aplikasi sederhana.",
+    "Que la música no se corte" to
+        "Agar musik tidak terputus",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "Agar tetap berputar saat layar mati, Droxm Music memerlukan izin untuk berjalan di latar belakang.",
+    "Controlá todo desde la notificación" to
+        "Kendalikan semuanya dari notifikasi",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "Dengan notifikasi Anda bisa menjeda, ganti lagu, dan memantau kemajuan unduhan.",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "Droxm Music memerlukan akun YouTube Music untuk memutar. Tanpa masuk, lagu akan gagal.",
+    "Empezar" to
+        "Mulai",
+    "Permitir segundo plano" to
+        "Izinkan latar belakang",
+    "Permitir notificaciones" to
+        "Izinkan notifikasi",
+    "Entrar" to
+        "Masuk",
+    "Cuenta conectada: %s" to
+        "Akun terhubung: %s",
+    "Permitido" to
+        "Diizinkan",
+    "Omitir" to
+        "Lewati",
+    "Nueva versión disponible" to
+        "Versi baru tersedia",
+    "Versión %s (tenés la %s)" to
+        "Versi %s (Anda memakai %s)",
+    "Novedades" to
+        "Yang baru",
+    "Esta versión no trae notas." to
+        "Versi ini tidak memiliki catatan.",
+    "Recordar más tarde" to
+        "Ingatkan nanti",
+    "Buscar actualizaciones" to
+        "Periksa pembaruan",
+    "Buscando…" to
+        "Memeriksa…",
+    "Ya tenés la última versión" to
+        "Anda sudah memakai versi terbaru",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "Gagal memeriksa pembaruan. Periksa koneksi.",
 )

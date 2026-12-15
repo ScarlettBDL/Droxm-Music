@@ -605,4 +605,50 @@ internal val Chinese: Map<String, String> = mapOf(
         "在应用中登录即可查看你的 YouTube Music 播放列表。",
     "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
         "还没有播放列表。在应用中打开一个，它就会出现在这里。",
+    "Bienvenido a Droxm Music" to
+        "欢迎使用 Droxm Music",
+    "Escuchá YouTube Music con descargas, letras, modo offline y widgets, en una app simple." to
+        "在一个简洁的应用中收听 YouTube Music，支持下载、歌词、离线模式和小组件。",
+    "Que la música no se corte" to
+        "让音乐不中断",
+    "Para que siga sonando con la pantalla apagada, Droxm Music necesita permiso para funcionar en segundo plano." to
+        "要在熄屏时继续播放，Droxm Music 需要获得在后台运行的权限。",
+    "Controlá todo desde la notificación" to
+        "在通知中控制一切",
+    "Con las notificaciones podés pausar, cambiar de tema y seguir el avance de tus descargas." to
+        "通过通知，你可以暂停、切歌并查看下载进度。",
+    "Droxm Music necesita una cuenta de YouTube Music para reproducir. Sin iniciar sesión, las canciones fallan." to
+        "播放需要 YouTube Music 账号。未登录时歌曲会播放失败。",
+    "Empezar" to
+        "开始",
+    "Permitir segundo plano" to
+        "允许后台运行",
+    "Permitir notificaciones" to
+        "允许通知",
+    "Entrar" to
+        "进入",
+    "Cuenta conectada: %s" to
+        "已连接账号：%s",
+    "Permitido" to
+        "已允许",
+    "Omitir" to
+        "跳过",
+    "Nueva versión disponible" to
+        "有新版本",
+    "Versión %s (tenés la %s)" to
+        "版本 %s（当前为 %s）",
+    "Novedades" to
+        "更新内容",
+    "Esta versión no trae notas." to
+        "此版本没有更新说明。",
+    "Recordar más tarde" to
+        "稍后提醒",
+    "Buscar actualizaciones" to
+        "检查更新",
+    "Buscando…" to
+        "正在检查…",
+    "Ya tenés la última versión" to
+        "已是最新版本",
+    "No se pudo buscar actualizaciones. Revisá la conexión." to
+        "无法检查更新，请检查网络连接。",
 )
