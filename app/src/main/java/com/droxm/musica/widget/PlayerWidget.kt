@@ -6,8 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
+import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.media3.common.Player
 import com.droxm.musica.MainActivity
@@ -21,10 +24,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Widget con lo que está sonando y los botones de anterior, reproducir y siguiente. */
 class PlayerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = render(context)
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        render(context)
 
     override fun onReceive(context: Context, intent: Intent) {
         when (val action = intent.action) {
@@ -86,18 +93,34 @@ class PlayerWidget : AppWidgetProvider() {
             drawing?.cancel()
             drawing = scope.launch {
                 val cover = if (art.isEmpty()) null else coverBitmap(app, Uri.parse(art))
-                manager.updateAppWidget(ids, views(app, state.getString("title", "").orEmpty(),
-                    state.getString("artist", "").orEmpty(), cover, state.getBoolean("playing", false)))
+                ids.forEach { id ->
+                    val (width, height) = widgetSize(manager, id, 320, 96)
+                    val scale = drawScale(app, width)
+                    val (background, thumb) = withContext(Dispatchers.Default) {
+                        glassPanel(
+                            cover, (width * scale).toInt(), (height * scale).toInt(), 26 * scale, 1.2f * scale,
+                        ) to cover?.let { roundedCover(it, (68 * scale).toInt(), 16 * scale, scale) }
+                    }
+                    manager.updateAppWidget(id, views(app, state, background, thumb))
+                }
             }
         }
 
-        private fun views(context: Context, title: String, artist: String, cover: Bitmap?, playing: Boolean) =
+        private fun views(context: Context, state: SharedPreferences, background: Bitmap, cover: Bitmap?) =
             RemoteViews(context.packageName, R.layout.widget_player).apply {
+                val title = state.getString("title", "").orEmpty()
+                val playing = state.getBoolean("playing", false)
+                setImageViewBitmap(R.id.widget_background, background)
                 setTextViewText(R.id.widget_title, title.ifEmpty { "Droxm Music" })
-                setTextViewText(R.id.widget_artist, if (title.isEmpty()) tr("Tocá para abrir") else artist)
+                setTextViewText(
+                    R.id.widget_artist,
+                    if (title.isEmpty()) tr("Tocá para abrir") else state.getString("artist", "").orEmpty(),
+                )
                 if (cover != null) setImageViewBitmap(R.id.widget_cover, cover)
-                else setImageViewResource(R.id.widget_cover, R.drawable.ic_widget_play)
+                else setImageViewResource(R.id.widget_cover, R.drawable.widget_glass)
                 setImageViewResource(R.id.widget_toggle, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+                // El botón del medio es blanco: el ícono va oscuro.
+                setInt(R.id.widget_toggle, "setColorFilter", Color.BLACK)
                 setOnClickPendingIntent(R.id.widget_root, MainActivity.open(context, null))
                 setOnClickPendingIntent(R.id.widget_previous, command(context, PREVIOUS))
                 setOnClickPendingIntent(R.id.widget_toggle, command(context, TOGGLE))

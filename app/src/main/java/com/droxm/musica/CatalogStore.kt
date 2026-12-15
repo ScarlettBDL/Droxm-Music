@@ -53,6 +53,8 @@ class CatalogStore(
     private val scope: CoroutineScope,
     private val historyStore: SearchHistory,
     private val session: () -> Session?,
+    /** Se abrió una playlist o un álbum (su clave y lo que trajo). */
+    private val opened: (String, CatalogPage) -> Unit,
     /** Baja las imágenes al caché del disco; vuelve cuando terminaron. */
     private val prefetch: suspend (List<String>) -> Unit,
 ) {
@@ -237,6 +239,7 @@ class CatalogStore(
                 val page = Catalog.page(id, params, session())
                 settle(listOf(page.artworkUrl) + page.tracks.take(8).map { it.artworkUrl } + artOf(page.shelves))
                 _pages.update { it + (key to Load(data = page)) }
+                if (!page.isArtist && page.tracks.isNotEmpty()) opened(key, page)
                 loadRest(key, page)
             } catch (e: CancellationException) {
                 throw e

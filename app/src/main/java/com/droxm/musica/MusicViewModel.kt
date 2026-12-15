@@ -16,6 +16,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.droxm.musica.auth.AuthStore
+import com.droxm.musica.data.CatalogPage
+import com.droxm.musica.data.artistName
+import com.droxm.musica.data.toSong
 import com.droxm.musica.auth.Session
 import com.droxm.musica.download.DownloadTrack
 import com.droxm.musica.data.Catalog
@@ -186,7 +189,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     private val images = app.imageLoader
 
-    val catalog = CatalogStore(viewModelScope, SearchHistory(app), { session }) { urls ->
+    private val recordOpened: (String, CatalogPage) -> Unit = { key, page ->
+        com.droxm.musica.data.RecentLists.record(
+            app,
+            com.droxm.musica.data.RecentLists.Entry(key, page.title, page.artworkUrl.orEmpty(), page.subtitle),
+        )
+    }
+
+    val catalog = CatalogStore(viewModelScope, SearchHistory(app), { session }, recordOpened) { urls ->
         coroutineScope {
             urls.map { url ->
                 async {
@@ -783,17 +793,6 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         MediaController.releaseFuture(controllerFuture)
     }
 
-    private fun OnlineSong.toSong(): Song = Song(
-        id = onlineId(videoId),
-        title = title,
-        artist = artistName,
-        album = album ?: "Online",
-        durationMs = durationMs,
-        uri = Uri.parse("droxm-stream:///$videoId"),
-        artwork = artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY,
-        addedAt = 0,
-    )
-
     private fun OnlineSong.toDownloadTrack(): DownloadTrack = DownloadTrack(
         videoId = videoId,
         title = title,
@@ -801,20 +800,4 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         album = album,
         thumbnailUrl = artworkUrl,
     )
-
-    /** La fila trae "Artista • Duración"; se separa acá. */
-    private val OnlineSong.artistName: String
-        get() = subtitle.split("•").firstOrNull()?.trim().orEmpty()
-            .ifBlank { "YouTube Music" }
-
-    private val OnlineSong.durationMs: Long
-        get() {
-            val text = subtitle.split("•").last().trim().takeIf { DURATION.matches(it) } ?: return 0
-            return text.split(":").fold(0L) { total, part -> total * 60 + part.toLong() } * 1000
-        }
-
-    private val DURATION = Regex("""\d+:\d+(?::\d+)?""")
-
-    /** Id negativo y estable: distingue los temas online de los locales de MediaStore. */
-    private fun onlineId(videoId: String): Long = com.droxm.musica.data.OfflineIndex.songId(videoId)
 }

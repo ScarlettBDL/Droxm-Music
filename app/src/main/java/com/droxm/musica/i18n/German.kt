@@ -591,10 +591,18 @@ internal val German: Map<String, String> = mapOf(
         "Playlist gelöscht",
     "Elegí una playlist" to
         "Wähle eine Playlist",
-    "Primero creá una playlist en la app." to
-        "Erstelle zuerst eine Playlist in der App.",
     "Tu launcher no permite accesos directos" to
         "Dein Launcher erlaubt keine Verknüpfungen",
     "Al inicio" to
         "Zum Startbildschirm",
+    "En este teléfono" to
+        "Auf diesem Gerät",
+    "Descargadas" to
+        "Heruntergeladen",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "Die Playlists deines Kontos konnten nicht geladen werden.",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "Melde dich in der App an, um deine YouTube Music-Playlists zu sehen.",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "Noch keine Playlists. Öffne eine in der App, dann erscheint sie hier.",
 )

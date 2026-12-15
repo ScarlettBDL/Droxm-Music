@@ -31,6 +31,9 @@ object Detail {
     fun album(song: Song) = "album:${song.artwork}"
     fun playlist(id: String) = "pl:$id"
     fun offline(id: String) = "off:$id"
+    const val PAGE = "page:"
+    /** Una página online; [key] sale de `pageKey`. */
+    fun page(key: String) = PAGE + key
 
     /** [online]: temas de YouTube Music marcados como favoritos; [playlists]: las propias. */
     fun songs(

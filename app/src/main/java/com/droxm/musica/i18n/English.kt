@@ -591,10 +591,18 @@ internal val English: Map<String, String> = mapOf(
         "Playlist deleted",
     "Elegí una playlist" to
         "Choose a playlist",
-    "Primero creá una playlist en la app." to
-        "Create a playlist in the app first.",
     "Tu launcher no permite accesos directos" to
         "Your launcher doesn't allow shortcuts",
     "Al inicio" to
         "Add to Home",
+    "En este teléfono" to
+        "On this phone",
+    "Descargadas" to
+        "Downloaded",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "Couldn't load your account's playlists.",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "Sign in to the app to see your YouTube Music playlists.",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "No playlists yet. Open one in the app and it will show up here.",
 )

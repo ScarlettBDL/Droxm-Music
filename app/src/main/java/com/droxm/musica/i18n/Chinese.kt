@@ -591,10 +591,18 @@ internal val Chinese: Map<String, String> = mapOf(
         "播放列表已删除",
     "Elegí una playlist" to
         "选择播放列表",
-    "Primero creá una playlist en la app." to
-        "请先在应用中创建播放列表。",
     "Tu launcher no permite accesos directos" to
         "你的启动器不支持快捷方式",
     "Al inicio" to
         "添加到桌面",
+    "En este teléfono" to
+        "此手机上",
+    "Descargadas" to
+        "已下载",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "无法加载你账号中的播放列表。",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "在应用中登录即可查看你的 YouTube Music 播放列表。",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "还没有播放列表。在应用中打开一个，它就会出现在这里。",
 )

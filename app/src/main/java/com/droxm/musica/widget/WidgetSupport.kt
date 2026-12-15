@@ -27,8 +27,11 @@ suspend fun coverBitmap(context: Context, artwork: Uri?, size: Int = 256): Bitma
  * Se conecta al reproductor desde un botón de widget, hace [block] y suelta la conexión. Si el
  * servicio no estaba vivo, la conexión lo arranca.
  */
-fun BroadcastReceiver.withPlayer(context: Context, block: (MediaController) -> Unit) {
-    val pending = goAsync()
+fun BroadcastReceiver.withPlayer(context: Context, block: (MediaController) -> Unit) =
+    connectPlayer(context, goAsync(), block)
+
+/** Igual que [withPlayer], para quien ya pidió [pending] porque antes tenía que buscar algo. */
+fun connectPlayer(context: Context, pending: BroadcastReceiver.PendingResult, block: (MediaController) -> Unit) {
     val app = context.applicationContext
     val future = MediaController.Builder(
         app, SessionToken(app, ComponentName(app, PlaybackService::class.java)),

@@ -65,7 +65,7 @@ import com.droxm.musica.data.UserLists
 import com.droxm.musica.data.OnlineSong
 import com.droxm.musica.data.Song
 
-private const val PAGE = "page:"
+private const val PAGE = Detail.PAGE
 private const val SETTINGS = "settings"
 
 /** Abre los ajustes; el encabezado de cada pestaña lo usa para mostrar el engranaje. */

@@ -591,10 +591,18 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Playlist dihapus",
     "Elegí una playlist" to
         "Pilih playlist",
-    "Primero creá una playlist en la app." to
-        "Buat playlist di aplikasi terlebih dahulu.",
     "Tu launcher no permite accesos directos" to
         "Launcher Anda tidak mengizinkan pintasan",
     "Al inicio" to
         "Ke layar utama",
+    "En este teléfono" to
+        "Di ponsel ini",
+    "Descargadas" to
+        "Diunduh",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "Playlist akun Anda tidak dapat dimuat.",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "Masuk di aplikasi untuk melihat playlist YouTube Music Anda.",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "Belum ada playlist. Buka salah satu di aplikasi dan akan muncul di sini.",
 )

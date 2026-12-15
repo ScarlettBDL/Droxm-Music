@@ -591,10 +591,18 @@ internal val Japanese: Map<String, String> = mapOf(
         "削除されたプレイリスト",
     "Elegí una playlist" to
         "プレイリストを選択",
-    "Primero creá una playlist en la app." to
-        "先にアプリでプレイリストを作成してください。",
     "Tu launcher no permite accesos directos" to
         "お使いのランチャーはショートカットに対応していません",
     "Al inicio" to
         "ホームに追加",
+    "En este teléfono" to
+        "このスマートフォン内",
+    "Descargadas" to
+        "ダウンロード済み",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "アカウントのプレイリストを読み込めませんでした。",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "YouTube Music のプレイリストを表示するにはアプリでログインしてください。",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "プレイリストはまだありません。アプリで開くとここに表示されます。",
 )

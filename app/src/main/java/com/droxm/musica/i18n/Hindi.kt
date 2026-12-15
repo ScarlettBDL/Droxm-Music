@@ -591,10 +591,18 @@ internal val Hindi: Map<String, String> = mapOf(
         "प्लेलिस्ट मिट गई",
     "Elegí una playlist" to
         "प्लेलिस्ट चुनें",
-    "Primero creá una playlist en la app." to
-        "पहले ऐप में एक प्लेलिस्ट बनाएँ।",
     "Tu launcher no permite accesos directos" to
         "आपका लॉन्चर शॉर्टकट की अनुमति नहीं देता",
     "Al inicio" to
         "होम पर जोड़ें",
+    "En este teléfono" to
+        "इस फ़ोन पर",
+    "Descargadas" to
+        "डाउनलोड की गई",
+    "No se pudieron cargar las playlists de tu cuenta." to
+        "आपके खाते की प्लेलिस्ट लोड नहीं हो सकीं।",
+    "Iniciá sesión en la app para ver tus playlists de YouTube Music." to
+        "अपनी YouTube Music प्लेलिस्ट देखने के लिए ऐप में साइन इन करें।",
+    "Todavía no hay playlists. Abrí una en la app y va a aparecer acá." to
+        "अभी कोई प्लेलिस्ट नहीं है। ऐप में कोई खोलें, वह यहाँ दिखेगी।",
 )
