@@ -59,7 +59,8 @@ class PlaylistWidget : AppWidgetProvider() {
                 return@launch
             }
             connectPlayer(app, pending) { player ->
-                player.setMediaItems(songs.map { it.toMediaItem() }, 0, 0L)
+                val first = if (player.shuffleModeEnabled) songs.indices.random() else 0
+                player.setMediaItems(songs.map { it.toMediaItem() }, first, 0L)
                 player.prepare()
                 player.play()
             }

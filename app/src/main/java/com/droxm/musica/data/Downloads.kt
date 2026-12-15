@@ -205,11 +205,20 @@ object Downloads {
             // El último recurso de YouTube es un MP4 con video ("video/mp4"), y la colección de
             // audio de Android lo rechaza: se guarda como audio/mp4 (el video nunca se muestra).
             val mimeType = if (stream.isMuxed) "audio/mp4" else stream.mediaType
-            val destination = DownloadStore.begin(context, name, mimeType)
-            pending = destination
-            destination.openStream().use { sink -> temp.inputStream().use { it.copyTo(sink) } }
-            val uri = destination.commit()
-            pending = null
+            val uri = try {
+                val destination = DownloadStore.begin(context, name, mimeType)
+                pending = destination
+                destination.openStream().use { sink -> temp.inputStream().use { it.copyTo(sink) } }
+                destination.commit().also { pending = null }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Música no lo quiso (pasa con WebM): queda dentro de la app y suena igual.
+                PlayLog.w("descarga", "${track.videoId} va a la carpeta de la app: ${e.message}")
+                pending?.abort()
+                pending = null
+                keepInside(context, temp, track, extension)
+            }
             finish(context, track, uri)
         } catch (e: CancellationException) {
             pending?.abort()
@@ -224,12 +233,20 @@ object Downloads {
         }
     }
 
+    /** Copia [temp] al almacenamiento propio; otras apps no lo ven, pero acá se escucha sin internet. */
+    private fun keepInside(context: Context, temp: File, track: DownloadTrack, extension: String): Uri {
+        val folder = File(context.filesDir, "offline").apply { mkdirs() }
+        val target = File(folder, "${track.videoId}.$extension")
+        temp.copyTo(target, overwrite = true)
+        return Uri.fromFile(target)
+    }
+
     private suspend fun fetchWithRetries(track: DownloadTrack, temp: File): ResolvedStream {
         var attempt = 1
         while (true) {
             awaitNetwork()
             // Si no se puede ni resolver, insistir no cambia nada: el error sale directo.
-            val stream = StreamResolver.resolve(track.videoId)
+            val stream = StreamResolver.resolveForDownload(track.videoId)
             try {
                 var percent = 0
                 temp.outputStream().use { sink ->

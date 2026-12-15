@@ -135,9 +135,21 @@ object StreamResolver {
     suspend fun resolve(videoId: String): ResolvedStream =
         withContext(Dispatchers.IO) { resolveBlocking(videoId) }
 
+    /**
+     * Para guardar en el teléfono: Android no admite WebM en la carpeta Música, así que se sigue
+     * probando clientes hasta dar con M4A; después el MP4 con video y recién al final lo demás.
+     */
+    suspend fun resolveForDownload(videoId: String): ResolvedStream =
+        withContext(Dispatchers.IO) { resolveBlocking(videoId, forDownload = true) }
+
     /** Versión bloqueante: la usa el `ResolvingDataSource` de ExoPlayer. */
-    fun resolveBlocking(videoId: String): ResolvedStream {
-        cache[videoId]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.stream }
+    fun resolveBlocking(videoId: String, forDownload: Boolean = false): ResolvedStream {
+        cache[videoId]?.let {
+            val usable = !forDownload || it.stream.mimeType.startsWith("audio/mp4")
+            if (usable && System.currentTimeMillis() - it.at < TTL_MS) return it.stream
+        }
+        var muxed: ResolvedStream? = null
+        var other: ResolvedStream? = null
         blocked[videoId]?.let { if (it.until > System.currentTimeMillis()) throw IOException(it.message) }
         var last: Exception? = null
         // PO tokens: uno para la URL de googlevideo (atado al visitante, o a la cuenta en los
@@ -158,23 +170,32 @@ object StreamResolver {
                     continue
                 }
                 var chosen: ResolvedStream? = null
+                var answered = false
                 for (stream in options) {
+                    // Con un repuesto ya anotado de ese tipo, no hace falta probar otro.
+                    if (forDownload && !stream.mimeType.startsWith("audio/mp4") &&
+                        (if (stream.isMuxed) muxed else other) != null
+                    ) continue
                     val ok = probe(stream)
                     PlayLog.w(
                         "resolve",
                         "$videoId ${client.name}: ${stream.mimeType} ${stream.kbps}kbps len=${stream.contentLength} " +
                             "probe=${if (ok) "ok" else "403"} (${System.currentTimeMillis() - t0} ms)",
                     )
-                    if (ok) {
+                    if (!ok) continue
+                    answered = true
+                    if (!forDownload || stream.mimeType.startsWith("audio/mp4")) {
                         chosen = stream
                         break
                     }
+                    if (stream.isMuxed) muxed = stream else other = stream
                 }
                 if (chosen != null) {
-                    cache[videoId] = Cached(chosen, System.currentTimeMillis())
+                    // Lo de una descarga no se guarda: el reproductor podría estar usando otro formato.
+                    if (!forDownload) cache[videoId] = Cached(chosen, System.currentTimeMillis())
                     return chosen
                 }
-                demote(client)
+                if (!answered && !forDownload) demote(client)
             } catch (e: Exception) {
                 PlayLog.w("resolve", "$videoId ${client.name}: ${e.message} (${System.currentTimeMillis() - t0} ms)")
                 demote(client)
@@ -183,6 +204,7 @@ object StreamResolver {
                 if (session == null || client.origin != null) last = e
             }
         }
+        (muxed ?: other)?.let { return it }
         // Ningún cliente dio una URL que sirva: se avisa y se espera un rato antes de volver a golpear a YouTube.
         val message = last?.message?.let { tr("No se pudo obtener el audio: %s", it) } ?: NO_AUDIO_MESSAGE
         // Los reintentos del reproductor repiten este mismo motivo.

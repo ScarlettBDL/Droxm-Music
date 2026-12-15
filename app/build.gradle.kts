@@ -11,8 +11,8 @@ android {
         applicationId = "com.droxm.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.38"
+        versionCode = 39
+        versionName = "0.39"
     }
     // La firma real viene de variables de entorno (secretos de GitHub); sin ellas se usa
     // la clave TEMPORAL y pública del repo, solo para que compile.

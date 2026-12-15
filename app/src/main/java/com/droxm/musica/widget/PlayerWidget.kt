@@ -17,7 +17,9 @@ import com.droxm.musica.MainActivity
 import com.droxm.musica.R
 import com.droxm.musica.data.PlayerMemory
 import com.droxm.musica.data.Prefs
+import com.droxm.musica.data.UserLists
 import com.droxm.musica.data.toMediaItem
+import com.droxm.musica.data.toSong
 import com.droxm.musica.i18n.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Widget con lo que está sonando y los botones de anterior, reproducir y siguiente. */
+/** Widget con lo que está sonando: aleatorio, anterior, reproducir, siguiente y me gusta. */
 class PlayerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = render(context)
 
@@ -35,14 +37,32 @@ class PlayerWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (val action = intent.action) {
-            TOGGLE, NEXT, PREVIOUS -> withPlayer(context) { player ->
-                if (player.mediaItemCount == 0) {
+            LIKE -> {
+                UserLists.init(context)
+                withPlayer(context) { player ->
+                    // Sin nada cargado, el corazón es del último tema que sonó.
+                    val song = player.currentMediaItem?.toSong()
+                        ?: PlayerMemory(context).load()?.let { it.songs[it.index] }
+                        ?: return@withPlayer
+                    UserLists.toggleFavorite(song)
+                    favorite(context, song.id in UserLists.favorites.value)
+                }
+            }
+            TOGGLE, NEXT, PREVIOUS, SHUFFLE -> withPlayer(context) { player ->
+                val empty = player.mediaItemCount == 0
+                if (empty) {
                     // Recién arrancado: vuelve a poner lo último que sonaba.
                     val saved = PlayerMemory(context).load() ?: return@withPlayer
                     player.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index, saved.positionMs)
                     player.prepare()
                 }
+                if (action == SHUFFLE) {
+                    // Si no había nada sonando, además arranca: así el aleatorio no se pierde.
+                    player.shuffleModeEnabled = empty || !player.shuffleModeEnabled
+                    if (!empty) return@withPlayer
+                }
                 when (action) {
+                    SHUFFLE -> Unit
                     NEXT -> player.seekToNext()
                     PREVIOUS -> player.seekToPrevious()
                     else -> if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
@@ -63,20 +83,33 @@ class PlayerWidget : AppWidgetProvider() {
         private const val NEXT = "com.droxm.musica.widget.NEXT"
         private const val PREVIOUS = "com.droxm.musica.widget.PREVIOUS"
 
+        private const val SHUFFLE = "com.droxm.musica.widget.SHUFFLE"
+        private const val LIKE = "com.droxm.musica.widget.LIKE"
+
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private var drawing: Job? = null
 
         /** Lo llama el reproductor cuando cambia el tema o se pausa. */
-        fun show(context: Context, title: String, artist: String, artwork: Uri?, playing: Boolean) {
+        fun show(
+            context: Context, title: String, artist: String, artwork: Uri?, playing: Boolean,
+            shuffle: Boolean, favorite: Boolean,
+        ) {
             prefs(context).edit()
                 .putString("title", title).putString("artist", artist)
                 .putString("art", artwork?.toString().orEmpty()).putBoolean("playing", playing)
+                .putBoolean("shuffle", shuffle).putBoolean("favorite", favorite)
                 .apply()
             render(context)
         }
 
         fun paused(context: Context) {
-            prefs(context).edit().putBoolean("playing", false).apply()
+            // El aleatorio se apaga junto con el reproductor.
+            prefs(context).edit().putBoolean("playing", false).putBoolean("shuffle", false).apply()
+            render(context)
+        }
+
+        private fun favorite(context: Context, on: Boolean) {
+            prefs(context).edit().putBoolean("favorite", on).apply()
             render(context)
         }
 
@@ -121,6 +154,24 @@ class PlayerWidget : AppWidgetProvider() {
                 setImageViewResource(R.id.widget_toggle, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
                 // El botón del medio es blanco: el ícono va oscuro.
                 setInt(R.id.widget_toggle, "setColorFilter", Color.BLACK)
+                val shuffle = state.getBoolean("shuffle", false)
+                setInt(
+                    R.id.widget_shuffle, "setBackgroundResource",
+                    if (shuffle) R.drawable.widget_button_solid else R.drawable.widget_button_glass,
+                )
+                setInt(R.id.widget_shuffle, "setColorFilter", if (shuffle) Color.BLACK else Color.WHITE)
+                setContentDescription(R.id.widget_shuffle, tr(if (shuffle) "Aleatorio activado" else "Aleatorio"))
+                val favorite = state.getBoolean("favorite", false)
+                setImageViewResource(
+                    R.id.widget_like,
+                    if (favorite) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart,
+                )
+                setInt(R.id.widget_like, "setColorFilter", if (favorite) 0xFFFF5C7A.toInt() else Color.WHITE)
+                setContentDescription(
+                    R.id.widget_like, if (favorite) tr("Quitar de favoritos") else tr("Agregar a favoritos"),
+                )
+                setOnClickPendingIntent(R.id.widget_shuffle, command(context, SHUFFLE))
+                setOnClickPendingIntent(R.id.widget_like, command(context, LIKE))
                 setOnClickPendingIntent(R.id.widget_root, MainActivity.open(context, null))
                 setOnClickPendingIntent(R.id.widget_previous, command(context, PREVIOUS))
                 setOnClickPendingIntent(R.id.widget_toggle, command(context, TOGGLE))

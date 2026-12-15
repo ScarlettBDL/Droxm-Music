@@ -230,7 +230,10 @@ class PlaybackService : MediaSessionService() {
                 updateWidget(player)
             }
 
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshButtons()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                refreshButtons()
+                updateWidget(player)
+            }
         })
         // Segundo reproductor, solo para el final del tema durante el fundido: sin foco de
         // audio (lo maneja el principal) y con un búfer chico para no gastar memoria.
@@ -257,14 +260,22 @@ class PlaybackService : MediaSessionService() {
             .build()
         refreshButtons()
         // El corazón de la notificación sigue a los favoritos aunque se cambien desde la app.
-        scope.launch { UserLists.favorites.collect { refreshButtons() } }
+        scope.launch {
+            UserLists.favorites.collect {
+                refreshButtons()
+                updateWidget(player)
+            }
+        }
     }
 
     private fun updateWidget(player: Player) {
         val meta = player.currentMediaItem?.mediaMetadata ?: return
+        val id = player.currentMediaItem?.mediaId?.toLongOrNull()
         PlayerWidget.show(
             this, meta.title?.toString().orEmpty(), meta.artist?.toString().orEmpty(),
             meta.artworkUri, player.playWhenReady,
+            shuffle = player.shuffleModeEnabled,
+            favorite = id != null && id in UserLists.favorites.value,
         )
     }
 
