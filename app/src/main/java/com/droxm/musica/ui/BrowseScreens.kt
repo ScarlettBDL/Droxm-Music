@@ -100,19 +100,6 @@ fun LibraryScreen(
                 Message(tr("Iniciá sesión para ver tus playlists, álbumes y artistas guardados."))
             }
         } else {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LinkTile(Icons.Rounded.Favorite, tr("Música que te gusta"), Modifier.weight(1f)) {
-                        actions.openPage("VLLM", null)
-                    }
-                    LinkTile(Icons.Rounded.History, tr("Historial"), Modifier.weight(1f)) {
-                        actions.openPage("FEmusic_history", null)
-                    }
-                }
-            }
             shelfItems(online.data.orEmpty(), actions)
             loadStatus(online.loading, online.error, onRetryOnline)
             // Sin internet no hay biblioteca online: se muestra directamente lo descargado.
@@ -121,21 +108,3 @@ fun LibraryScreen(
     }
 }
 
-@Composable
-private fun LinkTile(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(0.5.dp, GlassBorder, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            title, Modifier.padding(start = 10.dp),
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-        )
-    }
-}

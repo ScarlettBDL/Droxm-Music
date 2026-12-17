@@ -651,4 +651,18 @@ internal val Chinese: Map<String, String> = mapOf(
         "已是最新版本",
     "No se pudo buscar actualizaciones. Revisá la conexión." to
         "无法检查更新，请检查网络连接。",
+    "Ese link no es de YouTube Music" to
+        "这不是 YouTube Music 链接",
+    "No se pudo abrir el link" to
+        "无法打开链接",
+    "Ecualizador y efectos" to
+        "均衡器和音效",
+    "Usa los del teléfono, como Dolby Atmos si lo tiene" to
+        "使用手机自带的功能，例如 Dolby Atmos（如支持）",
+    "Abrir links de YouTube Music" to
+        "打开 YouTube Music 链接",
+    "Tocá \"Agregar vínculo\" y marcá music.youtube.com" to
+        "点按“添加链接”并勾选 music.youtube.com",
+    "No se pudo guardar en tu cuenta" to
+        "无法保存到你的账号",
 )

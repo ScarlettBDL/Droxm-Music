@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +46,11 @@ fun HomeScreen(
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         item {
             ScreenHeader(greeting(), accountName, onAccount) {
+                if (accountName != null) {
+                    IconButton({ actions.openPage("FEmusic_history", null) }) {
+                        Icon(Icons.Rounded.History, tr("Historial"))
+                    }
+                }
                 IconButton(onRefresh) { Icon(Icons.Rounded.Refresh, tr("Actualizar")) }
             }
             if (accountName == null) SignInBanner(onAccount)

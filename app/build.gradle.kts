@@ -11,11 +11,11 @@ android {
         applicationId = "com.droxm.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0"
+        versionCode = 101
+        versionName = "1.1"
     }
-    // La firma sale de variables de entorno (secretos de GitHub). Sin ellas el APK de
-    // release se genera sin firmar: no hay ninguna clave de respaldo dentro del repo.
+    // La firma real viene de variables de entorno (secretos de GitHub). En este repo de
+    // desarrollo, sin ellas se usa la clave temporal y pública de keystore/, solo para compilar.
     val realKeystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
         create("release") {
@@ -24,12 +24,18 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("KEYSTORE_PASSWORD")
+            } else {
+                storeFile = rootProject.file("keystore/droxm-temp.p12")
+                storeType = "PKCS12"
+                storePassword = "droxm-temporal"
+                keyAlias = "droxm"
+                keyPassword = "droxm-temporal"
             }
         }
     }
     buildTypes {
         release {
-            if (realKeystore != null) signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

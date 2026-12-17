@@ -651,4 +651,18 @@ internal val Portuguese: Map<String, String> = mapOf(
         "Você já tem a versão mais recente",
     "No se pudo buscar actualizaciones. Revisá la conexión." to
         "Não foi possível buscar atualizações. Verifique a conexão.",
+    "Ese link no es de YouTube Music" to
+        "Esse link não é do YouTube Music",
+    "No se pudo abrir el link" to
+        "Não foi possível abrir o link",
+    "Ecualizador y efectos" to
+        "Equalizador e efeitos",
+    "Usa los del teléfono, como Dolby Atmos si lo tiene" to
+        "Usa os do celular, como Dolby Atmos se houver",
+    "Abrir links de YouTube Music" to
+        "Abrir links do YouTube Music",
+    "Tocá \"Agregar vínculo\" y marcá music.youtube.com" to
+        "Toque em \"Adicionar link\" e marque music.youtube.com",
+    "No se pudo guardar en tu cuenta" to
+        "Não foi possível salvar na sua conta",
 )

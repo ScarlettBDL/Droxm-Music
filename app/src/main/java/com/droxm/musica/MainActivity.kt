@@ -30,7 +30,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        intent?.getStringExtra(EXTRA_ROUTE)?.let(viewModel::openRoute)
+        if (intent == null) return
+        intent.getStringExtra(EXTRA_ROUTE)?.let(viewModel::openRoute)
+        // Reabrir desde recientes repite el último intent: el link ya se abrió.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.let(viewModel::openLink)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(viewModel::openLink)
+        }
     }
 
     companion object {

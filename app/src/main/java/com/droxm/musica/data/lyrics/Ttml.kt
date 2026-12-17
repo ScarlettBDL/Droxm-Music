@@ -63,7 +63,7 @@ object Ttml {
                 val bgWords = Syllables.combine(background)
                 val bgText = Syllables.lineText(bgWords).removePrefix("(").removeSuffix(")").trim()
                 if (bgText.isNotEmpty()) {
-                    lines += LyricLine(background.first().startMs, bgText, bgWords, bgWords.lastOrNull()?.endMs, Alignment.OTHER)
+                    lines += LyricLine(background.first().startMs, bgText, bgWords, bgWords.lastOrNull()?.endMs, alignment, backing = true)
                 }
             }
         }

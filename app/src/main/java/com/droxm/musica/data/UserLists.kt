@@ -36,10 +36,21 @@ object UserLists {
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    private lateinit var app: Context
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** Temas cuyo corazón se tocó desde que se abrió la app: una lista vieja de YouTube no los pisa. */
+    private val touched = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
+
+    /** Avisa que cambió la lista de "me gusta" de la cuenta. */
+    @Volatile
+    var onLikedChanged: (() -> Unit)? = null
+
     @Synchronized
     fun init(context: Context) {
         if (ready) return
-        favoriteStore = Favorites(context.applicationContext)
+        app = context.applicationContext
+        favoriteStore = Favorites(app)
         dir = context.applicationContext.filesDir
         _favorites.value = favoriteStore.load()
         _saved.value = readSongs(File(dir, "saved.json"))
@@ -55,6 +66,52 @@ object UserLists {
 
     fun toggleFavorite(song: Song) {
         val on = song.id !in _favorites.value
+        touched.add(song.id)
+        setFavorite(song, on)
+        rate(song, on)
+    }
+
+    /** En los temas online el corazón es el "me gusta" de la cuenta. */
+    private fun rate(song: Song, on: Boolean) {
+        val videoId = song.uri.takeIf { it.scheme == "droxm-stream" }?.lastPathSegment ?: return
+        val session = StreamResolver.session ?: return
+        disk.execute {
+            try {
+                Catalog.rate(videoId, on, session)
+                Catalog.forget("VLLM", session)
+                main.post { onLikedChanged?.invoke() }
+            } catch (e: Exception) {
+                PlayLog.w("favoritos", "no pude guardar el me gusta: ${e.message}")
+                main.post {
+                    setFavorite(song, !on)
+                    android.widget.Toast.makeText(app, tr("No se pudo guardar en tu cuenta"), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /**
+     * Marca con corazón lo que ya tiene "me gusta" en la cuenta. Con la lista [complete], también
+     * saca lo que se quitó desde otro lado (solo lo que había llegado de la cuenta).
+     */
+    @Synchronized
+    fun syncLiked(songs: List<Song>, complete: Boolean) {
+        if (songs.isEmpty()) return
+        val prefs = app.getSharedPreferences("liked", Context.MODE_PRIVATE)
+        val before = prefs.getStringSet("ids", null).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        val now = songs.map { it.id }.toSet()
+        val gone = if (complete) before - now - touched else emptySet()
+        val added = songs.filter { it.id !in _favorites.value && it.id !in touched }
+        prefs.edit().putStringSet("ids", (if (complete) now else before + now).map { it.toString() }.toSet()).apply()
+        if (gone.isEmpty() && added.isEmpty()) return
+        _favorites.value = _favorites.value - gone + added.map { it.id }
+        favoriteStore.save(_favorites.value)
+        _saved.value = (added + _saved.value).filter { it.id !in gone }.distinctBy { it.id }
+        writeAsync("saved.json", songsJson(_saved.value).toString())
+    }
+
+    @Synchronized
+    private fun setFavorite(song: Song, on: Boolean) {
         _favorites.value = if (on) _favorites.value + song.id else _favorites.value - song.id
         favoriteStore.save(_favorites.value)
         if (song.id < 0) {

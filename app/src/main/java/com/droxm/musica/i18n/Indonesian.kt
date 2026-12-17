@@ -651,4 +651,18 @@ internal val Indonesian: Map<String, String> = mapOf(
         "Anda sudah memakai versi terbaru",
     "No se pudo buscar actualizaciones. Revisá la conexión." to
         "Gagal memeriksa pembaruan. Periksa koneksi.",
+    "Ese link no es de YouTube Music" to
+        "Link itu bukan dari YouTube Music",
+    "No se pudo abrir el link" to
+        "Link tidak bisa dibuka",
+    "Ecualizador y efectos" to
+        "Ekualiser dan efek",
+    "Usa los del teléfono, como Dolby Atmos si lo tiene" to
+        "Memakai milik ponsel, seperti Dolby Atmos jika ada",
+    "Abrir links de YouTube Music" to
+        "Buka link YouTube Music",
+    "Tocá \"Agregar vínculo\" y marcá music.youtube.com" to
+        "Ketuk \"Tambahkan link\" lalu centang music.youtube.com",
+    "No se pudo guardar en tu cuenta" to
+        "Tidak bisa disimpan ke akunmu",
 )

@@ -93,25 +93,39 @@ object LyricsPlusJson {
             val duration = item.optLong("duration", 0)
             val syllabus = item.optJSONArray("syllabus")
             val syllables = mutableListOf<Syl>()
+            val backSyllables = mutableListOf<Syl>()
+            // Algunas fuentes marcan como "de fondo" la línea entera o ciertas sílabas.
+            val wholeBacking = item.optBoolean("isBackground", false) || item.optBoolean("background", false)
             if (syllabus != null) {
                 for (j in 0 until syllabus.length()) {
                     val s = syllabus.optJSONObject(j) ?: continue
                     val start = s.optLong("time", time)
-                    syllables += Syl(s.optString("text"), start, if (s.has("duration")) start + s.optLong("duration") else null)
+                    val syl = Syl(s.optString("text"), start, if (s.has("duration")) start + s.optLong("duration") else null)
+                    if (!wholeBacking && (s.optBoolean("isBackground", false) || s.optBoolean("background", false))) backSyllables += syl
+                    else syllables += syl
                 }
             }
             val words = Syllables.combine(syllables)
             val text = if (words.isNotEmpty()) Syllables.lineText(words) else item.optString("text").replace('\n', ' ').trim()
-            if (text.isBlank()) continue
             val singer = item.optJSONObject("element")?.optString("singer")?.takeIf { it.isNotBlank() }
             if (singer != null && singer !in singers) singers += singer
             val alignment = if (singer != null && singers.indexOf(singer) > 0) Alignment.OTHER else Alignment.MAIN
-            lines += LyricLine(time, text, words, if (duration > 0) time + duration else null, alignment)
+            if (text.isNotBlank()) {
+                lines += LyricLine(time, text, words, if (duration > 0) time + duration else null, alignment, backing = wholeBacking)
+            }
+            if (backSyllables.isNotEmpty()) {
+                val bgWords = Syllables.combine(backSyllables)
+                val bgText = Syllables.lineText(bgWords).removePrefix("(").removeSuffix(")").trim()
+                if (bgText.isNotEmpty()) {
+                    lines += LyricLine(backSyllables.first().startMs, bgText, bgWords, bgWords.lastOrNull()?.endMs, alignment, backing = true)
+                }
+            }
         }
         if (lines.isEmpty()) return null
         // Sin ningún tiempo real no hay sincronización que mostrar: se entrega como texto.
         if (lines.none { it.timeMs > 0 }) return LyricsResult(source, lines, Sync.NONE)
         val sorted = lines.sortedBy { it.timeMs }
-        return LyricsResult(source, sorted, if (sorted.any { it.words.isNotEmpty() }) Sync.WORD else Sync.LINE)
+        val sync = if (sorted.any { it.words.isNotEmpty() }) Sync.WORD else Sync.LINE
+        return LyricsResult(source, if (sync == Sync.WORD) BackingVocals.byOverlap(sorted) else sorted, sync)
     }
 }

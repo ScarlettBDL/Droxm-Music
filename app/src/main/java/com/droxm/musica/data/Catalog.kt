@@ -147,6 +147,10 @@ object Catalog {
         dir?.listFiles()?.forEach { it.delete() }
     }
 
+    fun forget(id: String, session: Session?) {
+        cacheFile(id, null, session)?.delete()
+    }
+
     fun cacheBytes(): Long = dir?.listFiles()?.sumOf { it.length() } ?: 0L
 
     suspend fun home(session: Session?): Feed =
@@ -193,6 +197,17 @@ object Catalog {
             if (filter.params != null) put("params", filter.params)
         }
         return CatalogParser.search(response, filter)
+    }
+
+    /** Un tema suelto a partir de su id, para los links que llegan de afuera. */
+    suspend fun song(videoId: String, session: Session?): CatalogItem? =
+        CatalogParser.watchSong(call("next", session) { put("videoId", videoId) }, videoId)
+
+    /** Pone o saca el "me gusta" de la cuenta. Falla con excepción si YouTube no lo acepta. */
+    fun rate(videoId: String, liked: Boolean, session: Session) {
+        YouTubeMusic.request(if (liked) "like/like" else "like/removelike", session) {
+            put("target", JSONObject().put("videoId", videoId))
+        }
     }
 
     suspend fun suggestions(input: String, session: Session?): List<String> =

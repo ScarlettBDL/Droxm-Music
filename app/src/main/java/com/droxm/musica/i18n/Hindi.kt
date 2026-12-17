@@ -651,4 +651,18 @@ internal val Hindi: Map<String, String> = mapOf(
         "आपके पास नवीनतम संस्करण है",
     "No se pudo buscar actualizaciones. Revisá la conexión." to
         "अपडेट नहीं खोजे जा सके। कनेक्शन जाँचें।",
+    "Ese link no es de YouTube Music" to
+        "यह लिंक YouTube Music का नहीं है",
+    "No se pudo abrir el link" to
+        "लिंक नहीं खुल सका",
+    "Ecualizador y efectos" to
+        "इक्वलाइज़र और इफ़ेक्ट",
+    "Usa los del teléfono, como Dolby Atmos si lo tiene" to
+        "फ़ोन वाले इस्तेमाल होते हैं, जैसे Dolby Atmos (अगर हो)",
+    "Abrir links de YouTube Music" to
+        "YouTube Music के लिंक खोलें",
+    "Tocá \"Agregar vínculo\" y marcá music.youtube.com" to
+        "\"लिंक जोड़ें\" पर टैप करें और music.youtube.com चुनें",
+    "No se pudo guardar en tu cuenta" to
+        "आपके खाते में सेव नहीं हो सका",
 )

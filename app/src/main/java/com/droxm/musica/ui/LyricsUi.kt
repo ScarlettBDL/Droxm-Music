@@ -37,6 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -79,7 +81,11 @@ fun LyricsPanel(
         when {
             lyrics.songId != song.id || lyrics.loading ->
                 CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp, trackColor = Color(0x33FFFFFF))
-            result == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            result == null -> Column(
+                Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
                 Text(tr("No encontré la letra de este tema."), color = Color(0xB3FFFFFF), fontSize = 16.sp)
                 Text(
                     tr("Reintentar"),
@@ -148,6 +154,44 @@ private fun LyricsToolButton(icon: ImageVector, label: String, on: Boolean, busy
     }
 }
 
+/** Una fila de la lista: una línea principal (con sus coros), un silencio largo o un renglón en blanco. */
+private sealed interface LyricItem {
+    class Main(val index: Int, val backs: List<LyricLine>) : LyricItem
+    class Gap(val startMs: Long, val endMs: Long) : LyricItem
+    class Blank : LyricItem
+}
+
+/** Silencios mínimos para mostrar los puntitos, y cuánto antes de la próxima línea desaparecen. */
+private const val GAP_MIN_MS = 6_000L
+private const val GAP_LEAD_MS = 400L
+
+private fun lineEnd(line: LyricLine): Long =
+    line.sungUntilMs ?: (line.timeMs + (line.text.length * 90L).coerceIn(2_000L, 8_000L))
+
+private fun buildItems(lines: List<LyricLine>, synced: Boolean): List<LyricItem> {
+    val items = mutableListOf<LyricItem>()
+    val mains = lines.withIndex().filter { !it.value.backing || lines.take(it.index).none { p -> !p.backing } }
+    val backsOf = HashMap<Int, MutableList<LyricLine>>()
+    lines.forEachIndexed { i, line ->
+        if (line.backing && lines.take(i).any { !it.backing }) {
+            val owner = mains.lastOrNull { it.index < i }?.index ?: return@forEachIndexed
+            backsOf.getOrPut(owner) { mutableListOf() } += line
+        }
+    }
+    if (synced && mains.isNotEmpty() && mains.first().value.timeMs >= GAP_MIN_MS) {
+        items += LyricItem.Gap(0, mains.first().value.timeMs - GAP_LEAD_MS)
+    }
+    mains.forEachIndexed { k, (index, line) ->
+        if (!synced && line.text.isBlank()) items += LyricItem.Blank() else items += LyricItem.Main(index, backsOf[index].orEmpty())
+        val next = mains.getOrNull(k + 1)?.value
+        if (synced && next != null && line.text.isNotBlank()) {
+            val end = maxOf(lineEnd(line), backsOf[index].orEmpty().maxOfOrNull { lineEnd(it) } ?: 0L)
+            if (next.timeMs - end >= GAP_MIN_MS) items += LyricItem.Gap(end, next.timeMs - GAP_LEAD_MS)
+        }
+    }
+    return items
+}
+
 @Composable
 private fun LyricsList(
     result: LyricsResult, secondary: List<String?>, positionMs: Long, playing: Boolean,
@@ -167,33 +211,80 @@ private fun LyricsList(
             }
         }
     }
-    val active = if (synced) lines.indexOfLast { it.timeMs <= positionMs + 150 } else -1
+    val items = remember(lines, synced) { buildItems(lines, synced) }
+    // La línea actual es la última principal que ya empezó (los coros no cuentan).
+    val activeLine = if (synced) lines.indices.lastOrNull { !lines[it].backing && lines[it].timeMs <= positionMs + 150 } ?: -1 else -1
+    // Dentro de un silencio largo no hay línea actual: se ven los puntitos.
+    val gapIndex = if (synced) items.indexOfFirst { it is LyricItem.Gap && positionMs >= it.startMs && positionMs < it.endMs } else -1
+    val active = if (gapIndex >= 0) -1 else activeLine
     val listState = rememberLazyListState()
-    LaunchedEffect(active, lines) {
-        if (active >= 0) {
+    LaunchedEffect(active, gapIndex, items) {
+        val row = when {
+            gapIndex >= 0 -> gapIndex
+            active >= 0 -> items.indexOfFirst { it is LyricItem.Main && it.index == active }
+            else -> -1
+        }
+        if (row >= 0) {
             // Quedan dos líneas anteriores a la vista, la actual y el resto debajo.
-            var target = active
+            var target = row
             var left = 2
             while (target > 0 && left > 0) {
                 target--
-                if (lines[target].text.isNotBlank()) left--
+                if (items[target] is LyricItem.Main) left--
             }
             listState.animateScrollToItem(target, 0)
         }
     }
     LazyColumn(
         Modifier.fillMaxSize().let { if (scrollHint != null) it.nestedScroll(scrollHint) else it }, listState, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 120.dp)) {
-        itemsIndexed(lines) { index, line ->
-            if (line.text.isBlank()) Spacer(Modifier.height(18.dp)) else LyricRow(
-                line, secondary.getOrNull(index)?.takeIf { it.isNotBlank() && it != line.text },
-                index, kotlin.math.abs(index - active), index == active, synced, clock, onSeek,
-            )
+        itemsIndexed(items) { row, item ->
+            when (item) {
+                is LyricItem.Blank -> Spacer(Modifier.height(18.dp))
+                is LyricItem.Gap -> SilenceDots(item.startMs, item.endMs, clock, visible = row == gapIndex)
+                is LyricItem.Main -> {
+                    val line = lines[item.index]
+                    // El coro se muestra solo mientras suena (con un margen para que entre y salga con suavidad).
+                    val backing = item.backs.firstOrNull { b ->
+                        val end = b.sungUntilMs ?: (b.timeMs + 2_500)
+                        clock >= b.timeMs - 150 && clock <= end + 700
+                    }
+                    LyricRow(
+                        line, secondary.getOrNull(item.index)?.takeIf { it.isNotBlank() && it != line.text },
+                        item.index, kotlin.math.abs(item.index - active), item.index == active, synced, clock, onSeek,
+                        backing?.text,
+                    )
+                }
+            }
         }
         item {
             Text(
                 tr("Letra: %s", tr(result.source)),
                 Modifier.padding(top = 28.dp), fontSize = 12.sp, color = Dimmed,
             )
+        }
+    }
+}
+
+/** Tres puntitos que se van llenando durante una intro o un tramo instrumental; fuera de él no ocupan lugar. */
+@Composable
+private fun SilenceDots(startMs: Long, endMs: Long, clockMs: Long, visible: Boolean) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible,
+        enter = fadeIn(tween(350)) + androidx.compose.animation.expandVertically(tween(350)),
+        exit = fadeOut(tween(300)) + androidx.compose.animation.shrinkVertically(tween(300)),
+    ) {
+        val progress = ((clockMs - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+        // Respira despacio, como si esperara.
+        val breath = 1f + 0.08f * kotlin.math.sin(clockMs / 450.0).toFloat()
+        Row(Modifier.padding(vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(3) { i ->
+                val fill = (progress * 3f - i).coerceIn(0f, 1f)
+                Box(
+                    Modifier.size(14.dp)
+                        .graphicsLayer { scaleX = breath; scaleY = breath }
+                        .background(Color.White.copy(alpha = 0.25f + 0.75f * fill), CircleShape),
+                )
+            }
         }
     }
 }
@@ -205,6 +296,7 @@ private data class RowContent(val text: String, val secondary: String?)
 private fun LyricRow(
     line: LyricLine, secondary: String?, index: Int, distance: Int,
     isActive: Boolean, synced: Boolean, positionMs: Long, onSeek: (Long) -> Unit,
+    backing: String? = null,
 ) {
     val alpha by animateFloatAsState(if (!synced || isActive) 1f else 0.38f, tween(450), label = "lyricAlpha")
     val scale by animateFloatAsState(if (synced && !isActive) 0.94f else 1f, tween(450), label = "lyricScale")
@@ -274,6 +366,26 @@ private fun LyricRow(
                     )
                 }
             }
+        }
+        // Coro o voz de fondo: aparece abajo solo mientras suena y se va.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = backing != null,
+            enter = fadeIn(tween(250)) + androidx.compose.animation.expandVertically(tween(250)),
+            exit = fadeOut(tween(350)) + androidx.compose.animation.shrinkVertically(tween(350)),
+        ) {
+            // Al irse, el texto se queda con el último valor para no cambiar mientras se desvanece.
+            val shown = remember { mutableStateOf("") }
+            if (backing != null) shown.value = backing
+            Text(
+                shown.value,
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = if (synced) 18.sp else 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                textAlign = if (other) TextAlign.End else TextAlign.Start,
+            )
         }
     }
 }

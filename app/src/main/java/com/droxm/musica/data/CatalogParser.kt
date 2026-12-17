@@ -18,6 +18,17 @@ object CatalogParser {
         "musicPlaylistShelfRenderer", "gridRenderer", "musicCardShelfRenderer",
     )
 
+    /** Los datos del tema [videoId] dentro de la respuesta de "next" (la cola de YouTube). */
+    fun watchSong(response: JSONObject, videoId: String): CatalogItem? {
+        val row = findAll(response, "playlistPanelVideoRenderer").firstOrNull { it.optString("videoId") == videoId }
+            ?: return null
+        val title = row.obj("title").text().ifBlank { return null }
+        val artist = row.obj("shortBylineText").text()
+        val length = row.obj("lengthText").text()
+        val subtitle = listOf(artist, length).filter { it.isNotBlank() }.joinToString(" $SEP ")
+        return CatalogItem(ItemKind.SONG, title, subtitle, artwork(row), videoId = videoId)
+    }
+
     // ---- utilidades JSON ----------------------------------------------------
 
     private fun JSONObject?.obj(vararg path: String): JSONObject? =
@@ -311,7 +322,8 @@ object CatalogParser {
         val image = artwork(header?.obj("thumbnail") ?: header?.obj("foregroundThumbnail"), 1080)
         val owner = header.obj("straplineTextOne").text()
         val isArtist = artistHeader != null || browseId.startsWith("UC")
-        val description = header.obj("description").text().ifEmpty {
+        // La lista de "me gusta" trae un texto automático que no aporta nada.
+        val description = if (browseId == "VLLM") "" else header.obj("description").text().ifEmpty {
             first(header?.obj("description"), "description").text()
         }
 

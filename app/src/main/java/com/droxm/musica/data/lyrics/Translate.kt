@@ -120,7 +120,7 @@ object LyricsTranslate {
                     ?: (start + 4_000)
                 spread(text, start, end.coerceAtLeast(start + 400).coerceAtMost(start + 12_000))
             } else emptyList()
-            LyricLine(line.timeMs, text, words, line.sungUntilMs, line.alignment)
+            LyricLine(line.timeMs, text, words, line.sungUntilMs, line.alignment, line.backing)
         }
 
     private fun spread(text: String, start: Long, end: Long): List<LyricWord> {

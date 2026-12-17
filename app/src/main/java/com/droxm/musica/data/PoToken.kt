@@ -30,6 +30,8 @@ object PoToken {
     private const val MINT_TIMEOUT_S = 15L
     private const val FAIL_BACKOFF_MS = 60_000L
     private const val MIN_LIFE_MS = 5 * 60_000L
+    /** Sin pedidos durante este tiempo se cierra el WebView (y su proceso de renderizado) para ahorrar memoria. */
+    private const val IDLE_MS = 60_000L
 
     private var app: Context? = null
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +40,19 @@ object PoToken {
     @Volatile
     private var web: WebView? = null
     private var validUntil = 0L
+    @Volatile
+    private var lastUse = 0L
+    private val releaseIdle = Runnable {
+        if (System.currentTimeMillis() - lastUse >= IDLE_MS) {
+            val old = web
+            if (old != null) {
+                web = null
+                validUntil = 0L
+                runCatching { old.destroy() }
+                PlayLog.w("potoken", "WebView liberado por inactividad")
+            }
+        }
+    }
     private var failedAt = 0L
     private val waiting = ConcurrentHashMap<String, CompletableFuture<String>>()
     private val counter = AtomicLong()
@@ -52,6 +67,8 @@ object PoToken {
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         synchronized(lock) {
             val now = System.currentTimeMillis()
+            lastUse = now
+            main.removeCallbacks(releaseIdle)
             if (failedAt != 0L && now - failedAt < FAIL_BACKOFF_MS) return null
             return try {
                 if (web == null || now >= validUntil) start(context)
@@ -63,6 +80,9 @@ object PoToken {
                 reset()
                 failedAt = System.currentTimeMillis()
                 null
+            } finally {
+                lastUse = System.currentTimeMillis()
+                main.postDelayed(releaseIdle, IDLE_MS + 1_000)
             }
         }
     }

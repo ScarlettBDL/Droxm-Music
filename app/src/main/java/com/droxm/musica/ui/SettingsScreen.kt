@@ -218,6 +218,22 @@ fun SettingsScreen(
                 Column(Modifier.padding(start = 40.dp, bottom = 10.dp)) { SpeedAndSleep(vm, sleep, player.speed) }
             },
             {
+                // Con resultado esperado: así el panel sabe qué app lo abrió.
+                val panel = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                ) {}
+                Tile(
+                    Icons.Rounded.Equalizer, Color(0xFFFF9500), tr("Ecualizador y efectos"),
+                    tr("Usa los del teléfono, como Dolby Atmos si lo tiene"),
+                    onClick = {
+                        runCatching { panel.launch(com.droxm.musica.playback.AudioEffects.panel(context)) }
+                            .onFailure {
+                                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) }
+                            }
+                    },
+                ) { Chevron() }
+            },
+            {
                 SwitchTile(
                     Icons.Rounded.FastForward, Color(0xFF34C759), tr("Saltar silencios"),
                     tr("Acorta los silencios dentro de las canciones"), skipSilence, Prefs::setSkipSilence,
@@ -232,6 +248,21 @@ fun SettingsScreen(
                         { if (it == 0) tr("Desactivado") else "$it s" }, Prefs::setCrossfade, Modifier.padding(0.dp),
                     )
                 }
+            },
+            {
+                Tile(
+                    Icons.Rounded.Link, Color(0xFF0A84FF), tr("Abrir links de YouTube Music"),
+                    tr("Tocá \"Agregar vínculo\" y marcá music.youtube.com"),
+                    onClick = {
+                        val app = android.net.Uri.parse("package:${context.packageName}")
+                        val action = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
+                        } else {
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                        }
+                        runCatching { context.startActivity(android.content.Intent(action, app)) }
+                    },
+                ) { Chevron() }
             },
             {
                 // Muchos teléfonos cierran las apps en segundo plano para ahorrar batería; esto la exceptúa.

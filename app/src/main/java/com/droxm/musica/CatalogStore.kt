@@ -1,5 +1,7 @@
 package com.droxm.musica
 
+import com.droxm.musica.data.toSong
+import com.droxm.musica.data.UserLists
 import com.droxm.musica.i18n.tr
 import com.droxm.musica.auth.Session
 import com.droxm.musica.data.Catalog
@@ -192,12 +194,47 @@ class CatalogStore(
         }
     }
 
+    init {
+        // Al cambiar un "me gusta", la página de la lista se vuelve a pedir.
+        UserLists.onLikedChanged = { _pages.update { it - pageKey("VLLM", null) } }
+    }
+
+    private var likedJob: Job? = null
+
+    /** Trae la lista de "me gusta" para que los corazones coincidan con la cuenta. */
+    private fun syncLiked(account: Session) {
+        likedJob?.cancel()
+        likedJob = scope.launch {
+            val tracks = mutableListOf<CatalogItem>()
+            var next: String? = null
+            try {
+                val first = Catalog.page("VLLM", null, account)
+                tracks += first.tracks
+                next = first.continuation
+                var rounds = 0
+                while (next != null && rounds++ < 50) {
+                    val (more, token) = Catalog.moreTracks(next!!, account)
+                    if (more.isEmpty()) break
+                    tracks += more
+                    next = token
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Con lo que haya llegado solo se agregan corazones, no se quita ninguno.
+                next = next ?: ""
+            }
+            UserLists.syncLiked(tracks.mapNotNull { it.toOnlineSong()?.toSong() }, complete = next == null)
+        }
+    }
+
     /** Las listas guardadas en la cuenta. Sin sesión queda vacío. */
     fun loadLibrary(force: Boolean = false) {
         val account = session() ?: return
         val now = _library.value
         if (!force && (now.loading || now.data != null)) return
         libraryJob?.cancel()
+        syncLiked(account)
         _library.update { it.copy(loading = true, error = null) }
         libraryJob = scope.launch {
             val sections = listOf(

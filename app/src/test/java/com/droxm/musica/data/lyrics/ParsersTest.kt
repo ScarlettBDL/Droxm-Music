@@ -57,7 +57,8 @@ class TtmlTest {
         assertEquals(2, lines.size)
         assertEquals("Main", lines[0].text)
         assertEquals("echo", lines[1].text)
-        assertEquals(Alignment.OTHER, lines[1].alignment)
+        assertEquals(true, lines[1].backing)
+        assertEquals(false, lines[0].backing)
     }
 }
 
@@ -92,6 +93,28 @@ class OtherProvidersParsingTest {
         assertEquals(Sync.WORD, result.sync)
         assertEquals(listOf("Hello ", "world"), result.lines[0].words.map { it.text })
         assertEquals(Alignment.OTHER, result.lines[1].alignment)
+    }
+
+    @Test fun lyricsPlusSilabasDeFondoSonCoro() {
+        val json = """{"lyrics":[
+          {"time":1000,"duration":3000,"syllabus":[{"time":1000,"duration":1000,"text":"I need "},{"time":2000,"duration":1000,"text":"you "},{"time":3000,"duration":1000,"text":"(need you)","isBackground":true}]}]}"""
+        val result = LyricsPlusJson.parse("lp", json)!!
+        assertEquals(listOf("I need you", "need you"), result.lines.map { it.text })
+        assertEquals(listOf(false, true), result.lines.map { it.backing })
+    }
+
+    @Test fun lineaQueSuenaALaVezEsCoroSoloConTiemposPorPalabra() {
+        fun line(t: Long, text: String, end: Long, alignment: Alignment = Alignment.MAIN) =
+            LyricLine(t, text, listOf(LyricWord(text, t, end)), end, alignment)
+        val result = BackingVocals.byOverlap(
+            listOf(
+                line(1000, "I need you", 5000),
+                line(3000, "need you", 5200),          // empieza dentro de la anterior: coro
+                line(6000, "otra frase", 8000),
+                line(7000, "respuesta", 9000, Alignment.OTHER), // otra voz de un dúo: no es coro
+            ),
+        )
+        assertEquals(listOf(false, true, false, false), result.map { it.backing })
     }
 
     @Test fun lyricsPlusSinTiemposEsTextoYJsonRotoEsNulo() {

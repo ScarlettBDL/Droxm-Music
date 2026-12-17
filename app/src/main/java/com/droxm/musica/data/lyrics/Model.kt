@@ -13,6 +13,8 @@ class LyricLine(
     val words: List<LyricWord> = emptyList(),
     val sungUntilMs: Long? = null,
     val alignment: Alignment = Alignment.MAIN,
+    /** Coro o voz de fondo, ya sin paréntesis: se muestra bajo la línea principal solo mientras suena. */
+    val backing: Boolean = false,
 )
 
 class LyricsResult(val source: String, val lines: List<LyricLine>, val sync: Sync)

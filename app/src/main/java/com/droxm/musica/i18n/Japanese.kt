@@ -651,4 +651,18 @@ internal val Japanese: Map<String, String> = mapOf(
         "最新バージョンです",
     "No se pudo buscar actualizaciones. Revisá la conexión." to
         "アップデートを確認できませんでした。接続を確認してください。",
+    "Ese link no es de YouTube Music" to
+        "YouTube Musicのリンクではありません",
+    "No se pudo abrir el link" to
+        "リンクを開けませんでした",
+    "Ecualizador y efectos" to
+        "イコライザーと効果",
+    "Usa los del teléfono, como Dolby Atmos si lo tiene" to
+        "端末の機能を使います（対応していればDolby Atmosなど）",
+    "Abrir links de YouTube Music" to
+        "YouTube Musicのリンクを開く",
+    "Tocá \"Agregar vínculo\" y marcá music.youtube.com" to
+        "「リンクを追加」をタップしてmusic.youtube.comを選択",
+    "No se pudo guardar en tu cuenta" to
+        "アカウントに保存できませんでした",
 )

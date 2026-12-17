@@ -35,4 +35,16 @@ class LrcTest {
         assertTrue(lines.all { it.timeMs == 0L })
         assertTrue(Lrc.parse("uno\ndos").isEmpty())
     }
+
+    @Test fun coroEntreParentesisEsVozDeFondo() {
+        val lines = Lrc.parse("[00:01.00]I need you\n[00:02.00](I need you)\n[00:05.00]Mother (Mother)")
+        assertEquals(listOf("I need you", "I need you", "Mother", "Mother"), lines.map { it.text })
+        assertEquals(listOf(false, true, false, true), lines.map { it.backing })
+    }
+
+    @Test fun lineaVaciaConTiempoMarcaElFinDeLaAnterior() {
+        val lines = Lrc.parse("[00:01.00]uno\n[00:04.00]\n[00:20.00]dos")
+        assertEquals(4000L, lines[0].sungUntilMs)
+        assertEquals(null, lines[1].sungUntilMs)
+    }
 }

@@ -1,5 +1,27 @@
 # Cambios
 
+## 1.1 — 2026-12-17
+
+### Reproductor y notificaciones
+- **Reanudar desde la tarjeta de Android** con la app cerrada: el servicio pasa a `MediaLibraryService`, se declara `MediaButtonReceiver` y la posición se guarda al pausar.
+- La notificación de retomar vuelve a la **última cola** en vez de desaparecer.
+- Si el sistema mata el proceso mientras sonaba, al reiniciar **retoma solo la música**: la cola y la posición se guardan cada 10 segundos y se anota si estaba sonando.
+- Sin letra, los **controles del reproductor ya no se esconden**.
+
+### Letras
+- **Coros**: las sílabas marcadas como fondo se muestran bajo la línea principal, solo mientras suenan, y las líneas que suenan a la vez que la anterior se muestran juntas.
+- **Puntitos** en los silencios largos.
+
+### Integración con Android
+- **Abrir links de YouTube Music** por toque o por Compartir: los temas suenan y las playlists, álbumes y artistas abren su página.
+- **Ecualizador del teléfono**: sesión de audio fija y anunciada para que se enganchen el ecualizador y Dolby Atmos.
+
+### Biblioteca y me gusta
+- El **corazón** de un tema online da o saca el me gusta en la cuenta, y los corazones se sincronizan con la lista.
+- Se quita el texto automático de "Música que te gusta".
+- La **Biblioteca** deja de repetir botones y el **historial** aparece en Inicio.
+- **Menos memoria**: el WebView del PoToken se libera cuando está inactivo y la caché de carátulas se suelta cuando la app queda oculta.
+
 ## 1.0 — 2026-12-15
 
 Primera versión pública.

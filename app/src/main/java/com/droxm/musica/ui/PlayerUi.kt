@@ -196,9 +196,12 @@ fun NowPlaying(
     var immersive by remember { mutableStateOf(false) }
     var lastTouch by remember { mutableStateOf(0L) }
     val lyricsOn = showQueue && panel == "lyrics"
-    val hide = immersive && lyricsOn
-    LaunchedEffect(lyricsOn, immersive, lastTouch) {
-        if (!lyricsOn) immersive = false
+    // Sin letra no hay nada que leer: los controles no se esconden (no habría cómo traerlos de vuelta).
+    val lyricsState by vm.lyrics.collectAsStateWithLifecycle()
+    val hasLyrics = lyricsState.songId == song.id && lyricsState.result != null
+    val hide = immersive && lyricsOn && hasLyrics
+    LaunchedEffect(lyricsOn, hasLyrics, immersive, lastTouch) {
+        if (!lyricsOn || !hasLyrics) immersive = false
         else if (!immersive) {
             delay(5_000)
             immersive = true

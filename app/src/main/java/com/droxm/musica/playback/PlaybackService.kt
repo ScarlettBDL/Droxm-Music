@@ -22,8 +22,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.os.Bundle
 import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.droxm.musica.data.UserLists
@@ -45,12 +46,18 @@ import com.droxm.musica.data.OfflineIndex
 import com.droxm.musica.data.PlayLog
 import com.droxm.musica.data.StreamResolver
 import java.util.concurrent.Executors
+import com.droxm.musica.data.PlayerMemory
+import com.droxm.musica.data.toMediaItem
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
-/** Mantiene la música sonando en segundo plano; Media3 genera la notificación. */
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+/**
+ * Mantiene la música sonando en segundo plano; Media3 genera la notificación.
+ * Es una MediaLibraryService (aunque no expone biblioteca) porque Android solo deja la tarjeta
+ * para reanudar, con la app ya cerrada, a los servicios de este tipo.
+ */
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
     private var audioCache: SimpleCache? = null
     private var streamFactory: CacheDataSource.Factory? = null
     private val prefetcher = Executors.newSingleThreadExecutor()
@@ -160,11 +167,20 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
         player.skipSilenceEnabled = com.droxm.musica.data.Prefs.skipSilence.value
+        player.audioSessionId = AudioEffects.sessionId(this)
+        AudioEffects.open(this)
         // Cada 30 s anota la memoria mientras el servicio vive (y suena algo o está en pausa).
         memoryJob = scope.launch(Dispatchers.Default) {
             while (true) {
                 delay(30_000)
                 com.droxm.musica.data.MemLog.log(this@PlaybackService)
+            }
+        }
+        // Cada 10 s guarda cola y posición desde el propio servicio (no depende de que la pantalla esté viva).
+        scope.launch {
+            while (true) {
+                delay(10_000)
+                if (player.isPlaying) saveResume(player)
             }
         }
         scope.launch { com.droxm.musica.data.Prefs.skipSilence.collect { player.skipSilenceEnabled = it } }
@@ -178,6 +194,9 @@ class PlaybackService : MediaSessionService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 PlayLog.w("player", "sonando=$isPlaying")
+                saveResume(player) // también al pausar: se reanuda en el punto exacto
+                // Si el sistema mata el proceso mientras sonaba, esto permite retomar solo.
+                resumePrefs().edit().putBoolean("wasPlaying", isPlaying || player.playWhenReady && player.playbackState == Player.STATE_BUFFERING).apply()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -225,6 +244,7 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 PlayLog.w("player", "tema ${item?.localConfiguration?.uri?.lastPathSegment} razón=$reason")
                 remember(item)
+                saveResume(player)
                 prefetchNext(player)
                 refreshButtons()
                 updateWidget(player)
@@ -248,6 +268,8 @@ class PlaybackService : MediaSessionService() {
                         .build(),
                 )
                 .build().also { tail ->
+                    // Misma sesión: el ecualizador también afecta el final que se funde.
+                    tail.audioSessionId = player.audioSessionId
                     tail.skipSilenceEnabled = player.skipSilenceEnabled
                     tail.trackSelectionParameters = player.trackSelectionParameters
                 }
@@ -255,8 +277,7 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(openApp)
-            .setCallback(Controls)
+        session = MediaLibrarySession.Builder(this, player, Controls).setSessionActivity(openApp)
             .build()
         refreshButtons()
         // El corazón de la notificación sigue a los favoritos aunque se cambien desde la app.
@@ -321,7 +342,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Reconstruye la URI de cada tema y atiende los botones propios de la notificación. */
-    private val Controls = object : MediaSession.Callback {
+    private val Controls = object : MediaLibrarySession.Callback {
         // Solo registro: deja constancia de qué se pidió justo antes de un cierre.
         override fun onPlayerCommandRequest(
             session: MediaSession,
@@ -360,6 +381,26 @@ class PlaybackService : MediaSessionService() {
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
+        /**
+         * El play de la tarjeta de "reanudar" (o de unos auriculares) con la app cerrada llega acá,
+         * con el servicio recién creado y la cola vacía: se vuelve a la última cola, en el mismo punto.
+         * La tarjeta depende además del MediaButtonReceiver declarado en el manifiesto.
+         */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = PlayerMemory(this@PlaybackService).load()
+            if (saved == null) {
+                PlayLog.w("sesión", "retomar: no hay cola guardada")
+                return Futures.immediateFailedFuture(UnsupportedOperationException("no hay cola guardada"))
+            }
+            PlayLog.w("sesión", "retomar: ${saved.songs.size} temas, índice ${saved.index}, pos ${saved.positionMs}")
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(saved.songs.map { it.toMediaItem() }, saved.index, saved.positionMs),
+            )
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -369,24 +410,66 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    private fun resumePrefs() = getSharedPreferences("resume", MODE_PRIVATE)
+
+    /** Guarda lo que suena (una ventana alrededor del tema actual) para retomarlo si el sistema mata el proceso. */
+    private fun saveResume(player: Player) {
+        runCatching {
+            if (player.mediaItemCount == 0) return
+            val all = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).toSong() }
+            if (all.isEmpty() || all.size != player.mediaItemCount) return
+            val from = (player.currentMediaItemIndex - 20).coerceAtLeast(0)
+            PlayerMemory(this).save(all.drop(from).take(120), player.currentMediaItemIndex - from, player.currentPosition.coerceAtLeast(0))
+        }
+    }
+
+    /** El sistema reinició el servicio tras matarlo mientras sonaba: se vuelve a poner la cola y se sigue. */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            val player = session?.player
+            if (player != null && player.mediaItemCount == 0 && resumePrefs().getBoolean("wasPlaying", false)) {
+                val saved = PlayerMemory(this).load()
+                if (saved != null) {
+                    PlayLog.w("servicio", "reinicio tras cierre del sistema: retomo ${saved.songs.size} temas en #${saved.index}")
+                    runCatching {
+                        player.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index, saved.positionMs)
+                        player.prepare()
+                        player.play()
+                    }.onFailure { PlayLog.w("servicio", "no pude retomar: ${it.message}") }
+                }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player ?: return
         PlayLog.w("servicio", "app quitada de recientes (sonando=${player.isPlaying})")
-        if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+        if (!player.playWhenReady || player.mediaItemCount == 0) {
+            resumePrefs().edit().putBoolean("wasPlaying", false).apply()
+            stopSelf()
+        }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         PlayLog.w("sistema", "pide liberar memoria: ${com.droxm.musica.data.MemLog.trimName(level)}")
         com.droxm.musica.data.MemLog.log(this)
+        // Con la pantalla oculta no hace falta guardar carátulas en memoria.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+        }
     }
 
     override fun onDestroy() {
+        // Cierre ordenado (no un kill del sistema): no hay que retomar solo.
+        resumePrefs().edit().putBoolean("wasPlaying", false).apply()
         com.droxm.musica.data.MemLog.log(this, "memoria al destruir")
         memoryJob?.cancel()
         crossfader?.stop()
+        AudioEffects.close(this)
         PlayerWidget.paused(this)
         PlayLog.w("servicio", "destruido (sonando=${session?.player?.isPlaying})")
         session?.run {

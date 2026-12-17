@@ -1,5 +1,8 @@
 package com.droxm.musica
 
+import com.droxm.musica.ui.Detail
+import com.droxm.musica.data.Link
+import com.droxm.musica.data.Links
 import com.droxm.musica.i18n.I18n
 import com.droxm.musica.i18n.tr
 import android.app.Application
@@ -154,6 +157,23 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     val route = _route.asStateFlow()
     fun openRoute(route: String) { _route.value = route }
     fun routeOpened() { _route.value = null }
+
+    /** Abre lo que llega por un link o por "Compartir": un tema suena; lo demás abre su página. */
+    fun openLink(text: String) {
+        when (val link = Links.parse(text)) {
+            null -> toast(tr("Ese link no es de YouTube Music"))
+            is Link.Page -> openRoute(Detail.PAGE + pageKey(link.browseId, null))
+            is Link.Song -> viewModelScope.launch {
+                val item = runCatching { Catalog.song(link.videoId, session) }.getOrNull()?.toOnlineSong()
+                if (item == null) toast(tr("No se pudo abrir el link"))
+                // Si la app recién arranca, el reproductor puede no estar conectado todavía.
+                else controllerFuture.addListener({ playOnline(listOf(item), 0) }, ContextCompat.getMainExecutor(getApplication()))
+            }
+        }
+    }
+
+    private fun toast(text: String) =
+        android.widget.Toast.makeText(getApplication(), text, android.widget.Toast.LENGTH_SHORT).show()
 
     fun deleteDownload(song: Song) {
         val videoId = song.uri.lastPathSegment ?: return
